@@ -224,7 +224,9 @@
       <div class="grupo" data-grupo="pedido">
         <button type="button" class="grupo-head" aria-expanded="true">Bajo pedido <span class="flecha">▾</span></button>
         <div class="grupo-items">
+          <button data-tab="resumenpedidos">Resumen ventas</button>
           <button data-tab="pedidos" class="active">Ventas</button>
+          <button data-tab="gastospedidos">Gastos</button>
           <button data-tab="stockpedido">Inventario bajo pedido</button>
           <button data-tab="bodegas">Bodegas</button>
         </div>
@@ -243,6 +245,8 @@
     </nav>
 
     <main class="contenido">
+      <div id="tab-resumenpedidos" style="display:none"></div>
+      <div id="tab-gastospedidos" style="display:none"></div>
       <div id="tab-pedidos"></div>
       <div id="tab-stockpedido" style="display:none"></div>
       <div id="tab-resumen" style="display:none"></div>
@@ -1097,7 +1101,7 @@ function showConfirm(msg, onConfirm) {
 function closeModal() { document.getElementById('modalRoot').innerHTML = ''; }
 
 // ---------- TABS ----------
-const TABS = ['pedidos','stockpedido','resumen','inventario','ventas','abonos','clientes','bodegas','gastos'];
+const TABS = ['resumenpedidos','gastospedidos','pedidos','stockpedido','resumen','inventario','ventas','abonos','clientes','bodegas','gastos'];
 
 function renderAll() {
   renderResumen();

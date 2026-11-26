@@ -43,28 +43,26 @@ function opcionesUnidades(sel) {
   return lista.map(n => `<option value="${n}" ${n === actual ? 'selected' : ''}>${n}</option>`).join('');
 }
 
-function renderPedidos() {
-  const el = document.getElementById('tab-pedidos');
-  if (!el) return;
-  const q = pedFiltro.texto.toLowerCase();
-  const lista = pedidos.filter(p =>
-    p.estado !== 'sobrante' &&
-    (!pedFiltro.desde || p.fecha >= pedFiltro.desde) &&
-    (!pedFiltro.hasta || p.fecha <= pedFiltro.hasta) &&
-    (!pedFiltro.bodega || String(p.bodegaId) === pedFiltro.bodega) &&
-    (pedFiltro.resta !== 'debe' || pedResta(p) > 0) &&
-    (pedFiltro.resta !== 'pagado' || pedResta(p) === 0) &&
-    (pedFiltro.envio !== 'cero' || !p.envio) &&
-    (!q || (p.cliente + ' ' + p.referencia).toLowerCase().includes(q)));
-  const activos = lista.filter(pedActivo);
-  const gastosRango = gastos.filter(g => g.categoria === CATEGORIA_GASTO_PEDIDOS &&
+// Pedidos dentro del rango de fechas (lo usa la pestaña Resumen ventas).
+function pedEnRango() {
+  return pedidos.filter(p => p.estado !== 'sobrante' &&
+    (!pedFiltro.desde || p.fecha >= pedFiltro.desde) && (!pedFiltro.hasta || p.fecha <= pedFiltro.hasta));
+}
+function pedGastosRango() {
+  return gastos.filter(g => g.categoria === CATEGORIA_GASTO_PEDIDOS &&
     (!pedFiltro.desde || g.fecha >= pedFiltro.desde) && (!pedFiltro.hasta || g.fecha <= pedFiltro.hasta))
     .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-  const totalGastos = gastosRango.reduce((t, g) => t + (Number(g.monto) || 0), 0);
+}
+
+function renderResumenPedidos() {
+  const el = document.getElementById('tab-resumenpedidos');
+  if (!el) return;
+  const lista = pedEnRango();
+  const activos = lista.filter(pedActivo);
+  const totalGastos = pedGastosRango().reduce((t, g) => t + (Number(g.monto) || 0), 0);
   const porCobrar = activos.reduce((s, p) => s + pedResta(p), 0);
   const ganancia = activos.reduce((s, p) => s + pedGanancia(p), 0);
   const suma = (f) => activos.reduce((t, p) => t + f(p), 0);
-
   const etiqueta = pedFiltro.desde || pedFiltro.hasta
     ? `Del ${pedFiltro.desde ? fmtDate(pedFiltro.desde) : 'inicio'} al ${pedFiltro.hasta ? fmtDate(pedFiltro.hasta) : 'hoy'}`
     : 'Todo el tiempo';
@@ -91,7 +89,55 @@ function renderPedidos() {
       <div class="stat neg"><div class="label">Gastos</div><div class="value">${money(totalGastos)}</div></div>
       <div class="stat"><div class="label">Ganancia − gastos</div><div class="value">${money(ganancia - totalGastos)}</div></div>
       <div class="stat neg"><div class="label">Por cobrar</div><div class="value">${money(porCobrar)}</div></div>
-    </div>
+    </div>`;
+  document.getElementById('pfDesde').onchange = (e) => { pedFiltro.desde = e.target.value; renderPedidos(); };
+  document.getElementById('pfHasta').onchange = (e) => { pedFiltro.hasta = e.target.value; renderPedidos(); };
+}
+
+// Pestaña Gastos de Bajo pedido: todos los gastos de esa categoría.
+function renderGastosPedidos() {
+  const el = document.getElementById('tab-gastospedidos');
+  if (!el) return;
+  const gastosRango = gastos.filter(g => g.categoria === CATEGORIA_GASTO_PEDIDOS)
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
+  const totalGastos = gastosRango.reduce((t, g) => t + (Number(g.monto) || 0), 0);
+  el.innerHTML = `
+    <div class="panel">
+      <h2>Gastos (${gastosRango.length}) · ${money(totalGastos)}</h2>
+      <form id="formGastoPedido" class="grid-form">
+        <div><label>Fecha</label><input type="date" name="fecha" value="${todayISO()}" required></div>
+        <div><label>Valor del gasto</label><input type="number" name="monto" min="1" required></div>
+        <div><label>Detalle</label><input type="text" name="descripcion" placeholder="Ej: Publicidad Meta, empaques..." required></div>
+        <div><button class="btn" type="submit">Agregar gasto</button></div>
+      </form>
+      ${gastosRango.length ? `<div class="table-scroll"><table>
+        <thead><tr><th>Fecha</th><th>Detalle</th><th>Valor</th><th></th></tr></thead>
+        <tbody>${gastosRango.map(g => `<tr><td>${fmtDate(g.fecha)}</td><td>${esc(g.descripcion) || '—'}</td><td>${money(g.monto)}</td>
+          <td><button class="btn small danger" onclick="deleteGasto('${g.id}')">✕</button></td></tr>`).join('')}</tbody></table></div>`
+        : '<div class="empty">Todavía no hay gastos de Bajo pedido.</div>'}
+    </div>`;
+  document.getElementById('formGastoPedido').addEventListener('submit', async (e) => {
+    e.preventDefault(); const g = e.target;
+    await guardar(() => Api.crearGasto({ fecha: g.fecha.value, categoria: CATEGORIA_GASTO_PEDIDOS, descripcion: g.descripcion.value.trim(), monto: Number(g.monto.value) || 0 }), 'Gasto registrado');
+  });
+}
+
+function renderPedidos() {
+  const el = document.getElementById('tab-pedidos');
+  if (!el) return;
+  renderResumenPedidos();
+  renderGastosPedidos();
+  const q = pedFiltro.texto.toLowerCase();
+  const lista = pedidos.filter(p =>
+    p.estado !== 'sobrante' &&
+    (!pedFiltro.desde || p.fecha >= pedFiltro.desde) &&
+    (!pedFiltro.hasta || p.fecha <= pedFiltro.hasta) &&
+    (!pedFiltro.bodega || String(p.bodegaId) === pedFiltro.bodega) &&
+    (pedFiltro.resta !== 'debe' || pedResta(p) > 0) &&
+    (pedFiltro.resta !== 'pagado' || pedResta(p) === 0) &&
+    (pedFiltro.envio !== 'cero' || !p.envio) &&
+    (!q || (p.cliente + ' ' + p.referencia).toLowerCase().includes(q)));
+  el.innerHTML = `
     <div class="panel">
       <h2>Nuevo pedido</h2>
       <form id="formPedido" class="grid-form">
@@ -108,20 +154,6 @@ function renderPedidos() {
         <div><label>Abono inicial</label><input type="number" name="abono" min="0"></div>
         <div><button class="btn" type="submit">Agregar pedido</button></div>
       </form>
-    </div>
-    <div class="panel">
-      <h2>Gastos (${gastosRango.length}) · ${money(totalGastos)}</h2>
-      <form id="formGastoPedido" class="grid-form">
-        <div><label>Fecha</label><input type="date" name="fecha" value="${todayISO()}" required></div>
-        <div><label>Valor del gasto</label><input type="number" name="monto" min="1" required></div>
-        <div><label>Detalle</label><input type="text" name="descripcion" placeholder="Ej: Publicidad Meta, empaques..." required></div>
-        <div><button class="btn" type="submit">Agregar gasto</button></div>
-      </form>
-      ${gastosRango.length ? `<div class="table-scroll"><table>
-        <thead><tr><th>Fecha</th><th>Detalle</th><th>Valor</th><th></th></tr></thead>
-        <tbody>${gastosRango.map(g => `<tr><td>${fmtDate(g.fecha)}</td><td>${esc(g.descripcion) || '—'}</td><td>${money(g.monto)}</td>
-          <td><button class="btn small danger" onclick="deleteGasto('${g.id}')">✕</button></td></tr>`).join('')}</tbody></table></div>`
-        : '<div class="empty">No hay gastos en este rango.</div>'}
     </div>
     <div class="panel">
       <h2>Pedidos (${lista.length})</h2>
@@ -161,13 +193,7 @@ function renderPedidos() {
       envio: Number(f.envio.value) || 0, abono: Number(f.abono.value) || 0,
     }), 'Pedido agregado');
   });
-  document.getElementById('formGastoPedido').addEventListener('submit', async (e) => {
-    e.preventDefault(); const g = e.target;
-    await guardar(() => Api.crearGasto({ fecha: g.fecha.value, categoria: CATEGORIA_GASTO_PEDIDOS, descripcion: g.descripcion.value.trim(), monto: Number(g.monto.value) || 0 }), 'Gasto registrado');
-  });
   const re = () => renderPedidos();
-  document.getElementById('pfDesde').onchange = (e) => { pedFiltro.desde = e.target.value; re(); };
-  document.getElementById('pfHasta').onchange = (e) => { pedFiltro.hasta = e.target.value; re(); };
   document.getElementById('pfDesdeT').onchange = (e) => { pedFiltro.desde = e.target.value; re(); };
   document.getElementById('pfHastaT').onchange = (e) => { pedFiltro.hasta = e.target.value; re(); };
   document.getElementById('pfResta').onchange = (e) => { pedFiltro.resta = e.target.value; re(); };
