@@ -78,6 +78,10 @@
   }
   nav.tabs button.active { background: var(--amber); color: #1c1300; }
   nav.tabs button:not(.active):hover { color: var(--text); }
+  nav.tabs .grupo { display: flex; gap: 6px; }
+  nav.tabs .grupo-items { display: flex; gap: 6px; }
+  nav.tabs .grupo-head { flex: none; color: var(--text); cursor: default; }
+  nav.tabs .grupo-head .flecha { display: none; }
 
   /* Pantallas anchas: menú vertical fijo a la izquierda. En el celular
      queda horizontal arriba (vertical ocuparía media pantalla). */
@@ -85,12 +89,17 @@
   .contenido { min-width: 0; }
   @media (min-width: 600px) {
     #appView.wrap { max-width: 1180px; }
-    .layout { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; align-items: start; }
+    .layout { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; align-items: start; }
     nav.tabs {
       flex-direction: column; gap: 4px; margin-bottom: 0;
       position: sticky; top: 16px; overflow-x: visible;
     }
     nav.tabs button { flex: none; min-width: 0; text-align: left; padding: 11px 14px; }
+    nav.tabs .grupo { flex-direction: column; gap: 2px; }
+    nav.tabs .grupo-items { flex-direction: column; gap: 2px; padding-left: 10px; }
+    nav.tabs .grupo-head { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 700; }
+    nav.tabs .grupo-head .flecha { display: inline; margin-left: 8px; font-size: 11px; }
+    nav.tabs .grupo.cerrado .grupo-items { display: none; }
   }
 
   .panel {
@@ -212,15 +221,25 @@
 
   <div class="layout">
     <nav class="tabs">
-      <button data-tab="pedidos" class="active">Bajo pedido</button>
-      <button data-tab="stockpedido">Inventario bajo pedido</button>
-      <button data-tab="gastos">Gastos</button>
-      <button data-tab="resumen">Resumen</button>
-      <button data-tab="inventario">Inventario</button>
-      <button data-tab="ventas">Ventas</button>
-      <button data-tab="abonos">Abonos</button>
-      <button data-tab="clientes">Clientes</button>
-      <button data-tab="bodegas">Bodegas</button>
+      <div class="grupo" data-grupo="pedido">
+        <button type="button" class="grupo-head" aria-expanded="true">Bajo pedido <span class="flecha">▾</span></button>
+        <div class="grupo-items">
+          <button data-tab="pedidos" class="active">Ventas</button>
+          <button data-tab="stockpedido">Inventario bajo pedido</button>
+          <button data-tab="bodegas">Bodegas</button>
+        </div>
+      </div>
+      <div class="grupo" data-grupo="propio">
+        <button type="button" class="grupo-head" aria-expanded="true">Inventario propio <span class="flecha">▾</span></button>
+        <div class="grupo-items">
+          <button data-tab="inventario">Inventario</button>
+          <button data-tab="ventas">Ventas</button>
+          <button data-tab="resumen">Resumen</button>
+          <button data-tab="gastos">Gastos</button>
+          <button data-tab="abonos">Abonos</button>
+          <button data-tab="clientes">Clientes</button>
+        </div>
+      </div>
     </nav>
 
     <main class="contenido">
@@ -1094,14 +1113,32 @@ function renderAll() {
 
 function switchTab(tab) {
   currentTab = tab;
-  document.querySelectorAll('nav.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('nav.tabs button[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  const g = document.querySelector(`nav.tabs button[data-tab="${tab}"]`)?.closest('.grupo');
+  if (g) setGrupo(g, true);
   TABS.forEach(t => {
     document.getElementById('tab-' + t).style.display = (t === tab) ? 'block' : 'none';
   });
 }
 
-document.querySelectorAll('nav.tabs button').forEach(b => {
+document.querySelectorAll('nav.tabs button[data-tab]').forEach(b => {
   b.addEventListener('click', () => switchTab(b.dataset.tab));
+});
+
+// Grupos desplegables del menú (se recuerda cuáles quedaron cerrados).
+function setGrupo(g, abierto) {
+  g.classList.toggle('cerrado', !abierto);
+  g.querySelector('.grupo-head').setAttribute('aria-expanded', abierto);
+  g.querySelector('.flecha').textContent = abierto ? '▾' : '▸';
+  try {
+    const c = JSON.parse(localStorage.getItem('gruposCerrados') || '{}');
+    c[g.dataset.grupo] = !abierto;
+    localStorage.setItem('gruposCerrados', JSON.stringify(c));
+  } catch (e) {}
+}
+document.querySelectorAll('nav.tabs .grupo').forEach(g => {
+  try { if (JSON.parse(localStorage.getItem('gruposCerrados') || '{}')[g.dataset.grupo]) setGrupo(g, false); } catch (e) {}
+  g.querySelector('.grupo-head').addEventListener('click', () => setGrupo(g, g.classList.contains('cerrado')));
 });
 
 // ---------- LOGIN ----------
