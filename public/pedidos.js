@@ -4,7 +4,7 @@
 let pedidos = [];
 let bodegas = [];
 let pedPagos = [];
-let pedFiltro = { bodega: '', texto: '', desde: '', hasta: '' };
+let pedFiltro = { bodega: '', texto: '', desde: '', hasta: '', resta: '', envio: '' };
 const NUEVA = '__nueva__';
 const CATEGORIA_GASTO_PEDIDOS = 'Bajo pedido';
 
@@ -52,6 +52,9 @@ function renderPedidos() {
     (!pedFiltro.desde || p.fecha >= pedFiltro.desde) &&
     (!pedFiltro.hasta || p.fecha <= pedFiltro.hasta) &&
     (!pedFiltro.bodega || String(p.bodegaId) === pedFiltro.bodega) &&
+    (pedFiltro.resta !== 'debe' || pedResta(p) > 0) &&
+    (pedFiltro.resta !== 'pagado' || pedResta(p) === 0) &&
+    (pedFiltro.envio !== 'cero' || !p.envio) &&
     (!q || (p.cliente + ' ' + p.referencia).toLowerCase().includes(q)));
   const activos = lista.filter(pedActivo);
   const gastosRango = gastos.filter(g => g.categoria === CATEGORIA_GASTO_PEDIDOS &&
@@ -125,6 +128,15 @@ function renderPedidos() {
       <div class="grid-form">
         <div><select id="pfBodega"><option value="">Todas las bodegas</option>${bodegas.map(b => `<option value="${b.id}" ${pedFiltro.bodega===String(b.id)?'selected':''}>${esc(b.nombre)}</option>`).join('')}</select></div>
         <div><input type="text" id="pfTexto" placeholder="Buscar cliente o modelo" value="${esc(pedFiltro.texto)}"></div>
+        <div><label>Fecha desde</label><input type="date" id="pfDesdeT" value="${pedFiltro.desde}"></div>
+        <div><label>Fecha hasta</label><input type="date" id="pfHastaT" value="${pedFiltro.hasta}"></div>
+        <div><label>Resta</label><select id="pfResta">
+          <option value="" ${pedFiltro.resta===''?'selected':''}>Todos</option>
+          <option value="debe" ${pedFiltro.resta==='debe'?'selected':''}>Solo los que deben (resta &gt; 0)</option>
+          <option value="pagado" ${pedFiltro.resta==='pagado'?'selected':''}>Solo pagados</option></select></div>
+        <div><label>Envío</label><select id="pfEnvio">
+          <option value="" ${pedFiltro.envio===''?'selected':''}>Todos</option>
+          <option value="cero" ${pedFiltro.envio==='cero'?'selected':''}>Solo envío en $0</option></select></div>
       </div>
       ${lista.length ? `<div class="table-scroll"><table>
         <thead><tr><th>Fecha</th><th>Cliente</th><th>Modelo</th><th>Talla</th><th>Bodega</th><th>Unid.</th><th>Venta</th><th>Costo</th><th>Envío</th><th>Ganancia</th><th>Resta</th><th></th></tr></thead>
@@ -156,6 +168,10 @@ function renderPedidos() {
   const re = () => renderPedidos();
   document.getElementById('pfDesde').onchange = (e) => { pedFiltro.desde = e.target.value; re(); };
   document.getElementById('pfHasta').onchange = (e) => { pedFiltro.hasta = e.target.value; re(); };
+  document.getElementById('pfDesdeT').onchange = (e) => { pedFiltro.desde = e.target.value; re(); };
+  document.getElementById('pfHastaT').onchange = (e) => { pedFiltro.hasta = e.target.value; re(); };
+  document.getElementById('pfResta').onchange = (e) => { pedFiltro.resta = e.target.value; re(); };
+  document.getElementById('pfEnvio').onchange = (e) => { pedFiltro.envio = e.target.value; re(); };
   document.getElementById('pfBodega').onchange = (e) => { pedFiltro.bodega = e.target.value; re(); };
   // Filtra mientras se escribe (con una pausa corta) y devuelve el cursor al
   // cuadro, porque al redibujar la pestaña el cuadro se vuelve a crear.
