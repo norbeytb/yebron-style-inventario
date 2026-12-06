@@ -575,10 +575,16 @@ async function abrirRecibo(idsPedidos) {
         <div><label>Fecha del recibo</label><input type="date" id="rcFecha" value="${todayISO()}"></div>
         <div><label>Abono recibido</label><input type="number" id="rcAbono" min="0" value="${abonoInicial}"></div>
       </div>
+      <div class="modal-row"><label>Precio antes del descuento (por par) — si lo bajaste, pon aquí el precio normal</label>
+        <div id="rcPrecios">${items.map((i, k) => `<div style="display:grid;grid-template-columns:1fr 130px 90px;gap:8px;align-items:center;margin-top:6px">
+          <span>${esc(i.nombre)}${i.sub ? ` <span class="muted">· ${esc(i.sub)}</span>` : ''}<br><span class="muted">Final ${money(i.final)}</span></span>
+          <input type="number" min="0" class="rcAntes" data-k="${k}" value="${i.antes}">
+          <span class="muted" id="rcDesc${k}"></span></div>`).join('')}</div></div>
       <div class="modal-row"><label>Mensaje al pie (opcional)</label><input type="text" id="rcNota" placeholder="Ej: WhatsApp 300 000 0000 · @yebronstyle"></div>
       <img class="recibo-prev" id="rcPrev" alt="Vista previa del recibo">
       <div class="modal-actions">
         <button type="button" class="btn secondary" onclick="closeModal()">Cerrar</button>
+        <button type="button" class="btn secondary" id="rcGuardar" title="Deja guardado el precio de lista en cada pedido">Guardar descuentos en los pedidos</button>
         <button type="button" class="btn secondary" id="rcCompartir" style="display:none">Compartir</button>
         <button type="button" class="btn" id="rcDescargar">Descargar imagen</button>
       </div></div></div>`;
@@ -587,9 +593,18 @@ async function abrirRecibo(idsPedidos) {
     abono: Number(val('rcAbono')) || 0, nota: val('rcNota').trim() });
   const pintar = () => { document.getElementById('rcPrev').src = hacer().toDataURL('image/png'); };
   ['rcCliente', 'rcFecha', 'rcAbono', 'rcNota'].forEach(id => document.getElementById(id).addEventListener('input', pintar));
-  pintar();
+  const etiquetas = () => items.forEach((i, k) => { document.getElementById('rcDesc' + k).textContent = i.antes > i.final ? `−${money(i.antes - i.final)}` : 'sin descuento'; });
+  document.querySelectorAll('.rcAntes').forEach(inp => inp.addEventListener('input', () => {
+    const i = items[Number(inp.dataset.k)]; i.antes = Math.max(Number(inp.value) || 0, i.final); etiquetas(); pintar();
+  }));
+  etiquetas(); pintar();
   const nombre = () => 'recibo-' + (val('rcCliente').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cliente') + '.png';
   const aBlob = () => new Promise(ok => hacer().toBlob(ok, 'image/png'));
+  document.getElementById('rcGuardar').onclick = async () => {
+    const cambios = items.map((i, k) => ({ id: lista[k].id, nuevo: i.antes > i.final ? i.antes : null, actual: lista[k].precioLista || null })).filter(c => c.nuevo !== c.actual);
+    if (!cambios.length) return showToast('No hay descuentos nuevos que guardar.');
+    if (await guardar(() => Promise.all(cambios.map(c => Api.editarPedido(c.id, { precioLista: c.nuevo }))), 'Descuentos guardados en los pedidos')) lista.forEach((p, k) => { p.precioLista = items[k].antes > items[k].final ? items[k].antes : null; });
+  };
   document.getElementById('rcDescargar').onclick = async () => {
     const url = URL.createObjectURL(await aBlob()); const a = document.createElement('a'); a.href = url; a.download = nombre(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
