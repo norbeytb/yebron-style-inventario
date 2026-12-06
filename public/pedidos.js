@@ -6,6 +6,7 @@ let bodegas = [];
 let pedPagos = [];
 let pedFiltro = { bodega: '', texto: '', desde: '', hasta: '', resta: '', envio: '' };
 const NUEVA = '__nueva__';
+const pedSel = new Set();   // ids marcados para la edición masiva
 const CATEGORIA_GASTO_PEDIDOS = 'Bajo pedido';
 
 async function cargarPedidosDatos() {
@@ -170,9 +171,11 @@ function renderPedidos() {
           <option value="" ${pedFiltro.envio===''?'selected':''}>Todos</option>
           <option value="cero" ${pedFiltro.envio==='cero'?'selected':''}>Solo envío en $0</option></select></div>
       </div>
+      ${barraMasiva()}
       ${lista.length ? `<div class="table-scroll"><table>
-        <thead><tr><th>Fecha</th><th>Cliente</th><th>Modelo</th><th>Talla</th><th>Bodega</th><th>Unid.</th><th>Venta</th><th>Costo</th><th>Envío</th><th>Ganancia</th><th>Resta</th><th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="pfSelTodos" title="Seleccionar todos los que se ven" ${lista.length && lista.every(p => pedSel.has(p.id)) ? 'checked' : ''}></th><th>Fecha</th><th>Cliente</th><th>Modelo</th><th>Talla</th><th>Bodega</th><th>Unid.</th><th>Venta</th><th>Costo</th><th>Envío</th><th>Ganancia</th><th>Resta</th><th></th></tr></thead>
         <tbody>${lista.map(p => `<tr>
+          <td><input type="checkbox" class="pfSel" data-id="${p.id}" ${pedSel.has(p.id) ? 'checked' : ''}></td>
           <td>${fmtDate(p.fecha)}</td><td>${esc(p.cliente)}</td><td>${esc(p.referencia) || '—'}</td>
           <td>${esc(p.talla) || '—'}</td><td>${esc(p.bodega) || '—'}</td><td>${p.unidades}</td><td>${money(p.venta)}</td><td>${money(p.costo)}</td><td>${money(p.envio)}</td><td>${money(pedGanancia(p))}</td>
           <td>${pedResta(p) > 0 ? `<span class="badge pendiente">${money(pedResta(p))}</span>` : `<span class="badge disponible">Pagado</span>`}</td>
@@ -194,6 +197,11 @@ function renderPedidos() {
     }), 'Pedido agregado');
   });
   const re = () => renderPedidos();
+  document.querySelectorAll('.pfSel').forEach(c => c.onchange = () => {
+    const id = Number(c.dataset.id); c.checked ? pedSel.add(id) : pedSel.delete(id); re();
+  });
+  const todos = document.getElementById('pfSelTodos');
+  if (todos) todos.onchange = () => { lista.forEach(p => todos.checked ? pedSel.add(p.id) : pedSel.delete(p.id)); re(); };
   document.getElementById('pfDesdeT').onchange = (e) => { pedFiltro.desde = e.target.value; re(); };
   document.getElementById('pfHastaT').onchange = (e) => { pedFiltro.hasta = e.target.value; re(); };
   document.getElementById('pfResta').onchange = (e) => { pedFiltro.resta = e.target.value; re(); };
@@ -372,4 +380,48 @@ function renderBodegas() {
       <tbody>${filas.map(r => `<tr><td>${esc(r.b.nombre)}${r.b.frecuente ? ' ⭐' : ''}</td><td>${r.n}</td><td>${money(r.costo)}</td><td>${money(r.ganancia)}</td><td>${money(r.cobrar)}</td></tr>`).join('')}</tbody>
     </table></div>` : '<div class="empty">Aún no hay bodegas.</div>'}
     <p class="muted">⭐ = frecuentes (salen primero en el desplegable). Para sumar una nueva, elegí "Otra bodega" al crear un pedido.</p></div>`;
+}
+
+// ---------- Edición masiva ----------
+function barraMasiva() {
+  const ids = [...pedSel].filter(id => pedidos.some(p => p.id === id));
+  if (!ids.length) return '';
+  return `<div class="panel" style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <strong>${ids.length} seleccionado${ids.length === 1 ? '' : 's'}</strong>
+    <button class="btn small" onclick="abrirEdicionMasiva()">Editar envío / costo / bodega</button>
+    <button class="btn small secondary" onclick="pedSel.clear();renderPedidos()">Quitar selección</button></div>`;
+}
+
+function abrirEdicionMasiva() {
+  const ids = [...pedSel].filter(id => pedidos.some(p => p.id === id));
+  if (!ids.length) return;
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay"><div class="modal">
+      <h3>Editar ${ids.length} pedido${ids.length === 1 ? '' : 's'}</h3>
+      <p class="muted">Solo se cambian los campos que llenes; los vacíos se dejan como están.</p>
+      <form id="formMasivo">
+        <div class="modal-row"><label>Envío</label><input type="number" name="envio" min="0" placeholder="Ej: 4500 (0 para dejarlo en $0)"></div>
+        <div class="modal-row"><label>Costo (bodega)</label><input type="number" name="costo" min="0"></div>
+        <div class="modal-row"><label>Bodega</label><select name="bodega">${opcionesBodega('')}</select>
+          <input type="text" name="bodegaNueva" placeholder="Nombre de la nueva bodega" style="display:none;margin-top:6px"></div>
+        <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Aplicar</button></div>
+      </form></div></div>`;
+  const f = document.getElementById('formMasivo');
+  f.bodega.addEventListener('change', () => { f.bodegaNueva.style.display = f.bodega.value === NUEVA ? 'block' : 'none'; });
+  f.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nueva = f.bodega.value === NUEVA;
+    const datos = { ids };
+    if (f.envio.value !== '') datos.envio = Number(f.envio.value);
+    if (f.costo.value !== '') datos.costo = Number(f.costo.value);
+    if (nueva && f.bodegaNueva.value.trim()) datos.bodegaNueva = f.bodegaNueva.value.trim();
+    else if (f.bodega.value && !nueva) datos.bodegaId = Number(f.bodega.value);
+    const cambios = ['envio', 'costo', 'bodegaId', 'bodegaNueva'].filter(k => datos[k] !== undefined);
+    if (!cambios.length) return showToast('Llena al menos un campo para cambiar.');
+    const resumen = [datos.envio !== undefined && `envío ${money(datos.envio)}`, datos.costo !== undefined && `costo ${money(datos.costo)}`,
+      (datos.bodegaId !== undefined || datos.bodegaNueva) && 'bodega'].filter(Boolean).join(', ');
+    showConfirm(`¿Cambiar ${resumen} a ${ids.length} pedido${ids.length === 1 ? '' : 's'}?`, async () => {
+      if (await guardar(() => Api.editarPedidosMasivo(datos), 'Pedidos actualizados')) { pedSel.clear(); renderPedidos(); }
+    });
+  });
 }

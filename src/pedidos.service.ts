@@ -170,6 +170,28 @@ export class PedidosService {
     return this.obtener(id);
   }
 
+  // Edición masiva: envío, costo y/o bodega de varios pedidos a la vez, en una
+  // sola transacción (o se actualizan todos o ninguno).
+  async editarMasivo(b: { ids: number[]; envio?: any; costo?: any; bodegaId?: any; bodegaNueva?: string }): Promise<{ actualizados: number }> {
+    const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+    if (!ids.length) throw new BadRequestException('No elegiste ningún pedido.');
+    if (ids.length > 500) throw new BadRequestException('Son demasiados pedidos a la vez.');
+    const sets: string[] = [];
+    const vals: any[] = [ids];
+    const poner = (columna: string, valor: any) => { vals.push(valor); sets.push(`${columna} = $${vals.length}`); };
+    const dado = (v: any) => v !== undefined && v !== null && String(v) !== '';
+    if (dado(b.envio)) poner('envio', numeroNoNegativo(b.envio, 'El envío'));
+    if (dado(b.costo)) poner('costo', numeroNoNegativo(b.costo, 'El costo'));
+    if (b.bodegaNueva !== undefined && texto(b.bodegaNueva)) poner('bodega_id', await this.obtenerOCrearBodega(b.bodegaNueva));
+    else if (dado(b.bodegaId)) poner('bodega_id', Number(b.bodegaId));
+    if (!sets.length) throw new BadRequestException('No hay nada que cambiar.');
+    return this.db.transaccion(async (client) => {
+      const r = await client.query(`UPDATE pedidos SET ${sets.join(', ')} WHERE id = ANY($1::int[])`, vals);
+      if (r.rowCount !== ids.length) throw new NotFoundException('Alguno de los pedidos ya no existe.');
+      return { actualizados: r.rowCount };
+    });
+  }
+
   async cambiarEstado(id: number, estado: string): Promise<Pedido> {
     if (!ESTADOS_PEDIDO.includes(estado)) throw new BadRequestException('Estado no válido.');
     const r = await this.db.pool().query(`UPDATE pedidos SET estado = $2 WHERE id = $1`, [id, estado]);
