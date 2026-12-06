@@ -149,8 +149,8 @@ function renderPedidos() {
         <div><label>Modelo / referencia</label><input type="text" name="referencia" placeholder="Nike Zoom rosados"></div>
         <div><label>Talla</label><select name="talla">${opcionesTalla('')}</select></div>
         <div><label>Unidades</label><select name="unidades">${opcionesUnidades(1)}</select></div>
-        <div><label>Precio de lista (opcional)</label><input type="number" name="precioLista" min="0" placeholder="Si hubo descuento"></div>
         <div><label>Precio de venta</label><input type="number" name="venta" min="0"></div>
+        <div><label>Descuento (opcional)</label><input type="number" name="descuento" min="0" placeholder="Si le bajaste el precio"></div>
         <div><label>Costo (bodega)</label><input type="number" name="costo" min="0"></div>
         <div><label>Envío</label><input type="number" name="envio" min="0"></div>
         <div><label>Abono inicial</label><input type="number" name="abono" min="0"></div>
@@ -179,10 +179,12 @@ function renderPedidos() {
     e.preventDefault();
     const nueva = f.bodega.value === NUEVA;
     if (nueva && !f.bodegaNueva.value.trim()) return showToast('Escribí el nombre de la nueva bodega.');
+    const precio = Number(f.venta.value) || 0, desc = Number(f.descuento.value) || 0;
+    if (desc > precio) return showToast('El descuento no puede ser mayor que el precio de venta.');
     await guardar(() => Api.crearPedido({
       fecha: f.fecha.value, cliente: f.cliente.value.trim(), bodegaId: nueva ? undefined : Number(f.bodega.value) || undefined,
       bodegaNueva: nueva ? f.bodegaNueva.value.trim() : undefined, referencia: f.referencia.value.trim(), talla: f.talla.value.trim(),
-      unidades: Number(f.unidades.value) || 1, venta: Number(f.venta.value) || 0, precioLista: Number(f.precioLista.value) || null, costo: Number(f.costo.value) || 0,
+      unidades: Number(f.unidades.value) || 1, venta: precio - desc, precioLista: desc > 0 ? precio : null, costo: Number(f.costo.value) || 0,
       envio: Number(f.envio.value) || 0, abono: Number(f.abono.value) || 0,
     }), 'Pedido agregado');
   });
@@ -349,6 +351,9 @@ function pagosDe(pedidoId) { return pedPagos.filter(a => a.pedidoId === pedidoId
 function abrirEditarPedido(id) {
   const p = pedidos.find(x => x.id === id); if (!p) return;
   const num = (v) => (Number(v) ? v : '');
+  // El "precio de venta" es el precio normal; lo que el cliente paga es precio − descuento.
+  const precioBase = p.precioLista > p.venta ? p.precioLista : p.venta;
+  const descBase = precioBase - p.venta;
   document.getElementById('modalRoot').innerHTML = `
     <div class="modal-overlay"><div class="modal">
       <h3>Editar pedido</h3>
@@ -360,8 +365,9 @@ function abrirEditarPedido(id) {
         <div class="modal-row"><label>Modelo / referencia</label><input type="text" name="referencia" value="${esc(p.referencia)}"></div>
         <div class="modal-row"><label>Talla</label><select name="talla">${opcionesTalla(p.talla)}</select></div>
         <div class="modal-row"><label>Unidades</label><select name="unidades">${opcionesUnidades(p.unidades)}</select></div>
-        <div class="modal-row"><label>Precio de venta</label><input type="number" name="venta" min="0" value="${num(p.venta)}"></div>
-        <div class="modal-row"><label>Precio de lista (antes del descuento; vacío si no hubo)</label><input type="number" name="precioLista" min="0" value="${num(p.precioLista)}"></div>
+        <div class="modal-row"><label>Precio de venta</label><input type="number" name="venta" min="0" value="${num(precioBase)}"></div>
+        <div class="modal-row"><label>Descuento</label><input type="number" name="descuento" min="0" value="${num(descBase)}" placeholder="Si le bajaste el precio">
+          <div class="muted" style="margin-top:4px">Precio final: <strong id="efFinal">${money(p.venta)}</strong></div></div>
         <div class="modal-row"><label>Costo (bodega)</label><input type="number" name="costo" min="0" value="${num(p.costo)}"></div>
         <div class="modal-row"><label>Envío (puedes dejarlo vacío hasta que llegue)</label><input type="number" name="envio" min="0" value="${num(p.envio)}"></div>
         <div class="modal-row"><label>Resta (lo que todavía debe)</label><input type="number" name="resta" min="0" value="${pedResta(p)}">
@@ -369,19 +375,30 @@ function abrirEditarPedido(id) {
         <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button class="btn" type="submit">Guardar cambios</button></div>
       </form></div></div>`;
   const f = document.getElementById('formEditarPedido');
+  // Al cambiar precio o descuento se actualiza el precio final y lo que resta (si no lo escribiste tú).
+  let restaTocada = false;
+  f.resta.addEventListener('input', () => { restaTocada = true; });
+  const recalcular = () => {
+    const fin = Math.max((Number(f.venta.value) || 0) - (Number(f.descuento.value) || 0), 0);
+    document.getElementById('efFinal').textContent = money(fin);
+    if (!restaTocada) f.resta.value = Math.max(fin - p.pagado, 0);
+  };
+  f.venta.addEventListener('input', recalcular); f.descuento.addEventListener('input', recalcular);
   f.bodega.addEventListener('change', () => { f.bodegaNueva.style.display = f.bodega.value === NUEVA ? 'block' : 'none'; if (f.bodega.value === NUEVA) f.bodegaNueva.focus(); });
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
     const nueva = f.bodega.value === NUEVA;
     if (nueva && !f.bodegaNueva.value.trim()) return showToast('Escribí el nombre de la nueva bodega.');
+    const precio = Number(f.venta.value) || 0, desc = Number(f.descuento.value) || 0;
+    if (desc > precio) return showToast('El descuento no puede ser mayor que el precio de venta.');
     const datos = {
       fecha: f.fecha.value, cliente: f.cliente.value.trim(), referencia: f.referencia.value.trim(), talla: f.talla.value.trim(),
-      unidades: Number(f.unidades.value) || 1, venta: Number(f.venta.value) || 0, precioLista: Number(f.precioLista.value) || null, costo: Number(f.costo.value) || 0, envio: Number(f.envio.value) || 0,
+      unidades: Number(f.unidades.value) || 1, venta: precio - desc, precioLista: desc > 0 ? precio : null, costo: Number(f.costo.value) || 0, envio: Number(f.envio.value) || 0,
     };
     if (nueva) datos.bodegaNueva = f.bodegaNueva.value.trim(); else datos.bodegaId = Number(f.bodega.value) || null;
     // Solo se manda la resta si la cambiaste: así, si solo editas la venta,
     // los abonos quedan como estaban y la resta se recalcula sola.
-    if (f.resta.value !== '' && Number(f.resta.value) !== pedResta(p)) datos.resta = Number(f.resta.value);
+    if (restaTocada && f.resta.value !== '' && Number(f.resta.value) !== pedResta(p)) datos.resta = Number(f.resta.value);
     if (await guardar(() => Api.editarPedido(id, datos), 'Pedido actualizado')) closeModal();
   });
 }
