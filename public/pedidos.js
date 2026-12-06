@@ -158,6 +158,7 @@ function renderPedidos() {
     </div>
     <div class="panel">
       <h2>Pedidos (${lista.length})</h2>
+      <p class="muted" style="margin:-4px 0 10px">${lista.length} pedido${lista.length === 1 ? '' : 's'} · <strong>${lista.filter(p => pedResta(p) > 0).length}</strong> con deuda (${money(lista.reduce((s, p) => s + pedResta(p), 0))} por cobrar) · <strong>${lista.filter(p => pedActivo(p) && !p.envio).length}</strong> con envío $0</p>
       ${barraFiltros()}
       ${barraMasiva()}
       ${lista.length ? `<div class="table-scroll"><table>
