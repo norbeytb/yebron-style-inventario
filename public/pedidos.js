@@ -161,14 +161,14 @@ function renderPedidos() {
       <p class="muted" style="margin:-4px 0 10px">${lista.length} pedido${lista.length === 1 ? '' : 's'} · <strong>${lista.filter(p => pedResta(p) > 0).length}</strong> con deuda (${money(lista.reduce((s, p) => s + pedResta(p), 0))} por cobrar) · <strong>${lista.filter(p => pedActivo(p) && !p.envio).length}</strong> con envío $0</p>
       ${barraFiltros()}
       ${barraMasiva()}
-      ${lista.length ? `<div class="table-scroll"><table>
-        <thead><tr><th><input type="checkbox" id="pfSelTodos" title="Seleccionar todos los que se ven" ${lista.length && lista.every(p => pedSel.has(p.id)) ? 'checked' : ''}></th><th>Fecha</th><th>Cliente</th><th>Modelo</th><th>Talla</th><th>Bodega</th><th>Unid.</th><th>Venta</th><th>Costo</th><th>Envío</th><th>Ganancia</th><th>Resta</th><th></th></tr></thead>
+      ${lista.length ? `<div class="table-scroll"><table class="tabla-ped">
+        <thead><tr><th><input type="checkbox" id="pfSelTodos" title="Seleccionar todos los que se ven" ${lista.length && lista.every(p => pedSel.has(p.id)) ? 'checked' : ''}></th><th>Fecha</th><th>Cliente</th><th>Modelo / talla</th><th>Bodega</th><th>Venta</th><th>Costo</th><th>Envío</th><th>Ganancia</th><th>Resta</th><th class="acc-col"></th></tr></thead>
         <tbody>${lista.map(p => `<tr>
           <td><input type="checkbox" class="pfSel" data-id="${p.id}" ${pedSel.has(p.id) ? 'checked' : ''}></td>
-          <td>${fmtDate(p.fecha)}</td><td>${esc(p.cliente)}</td><td>${esc(p.referencia) || '—'}</td>
-          <td>${esc(p.talla) || '—'}</td><td>${esc(p.bodega) || '—'}</td><td>${p.unidades}</td><td>${money(p.venta)}</td><td>${money(p.costo)}</td><td>${money(p.envio)}</td><td>${money(pedGanancia(p))}</td>
+          <td>${fmtDate(p.fecha)}</td><td>${esc(p.cliente)}</td><td>${esc(p.referencia) || '—'}<div class="muted" style="font-size:11.5px">${esc(p.talla) || '—'}${p.unidades > 1 ? ` · ${p.unidades} unid.` : ''}</div></td>
+          <td>${esc(p.bodega) || '—'}</td><td>${money(p.venta)}</td><td>${money(p.costo)}</td><td>${money(p.envio)}</td><td>${money(pedGanancia(p))}</td>
           <td>${pedResta(p) > 0 ? `<span class="badge pendiente">${money(pedResta(p))}</span>` : `<span class="badge disponible">Pagado</span>`}</td>
-          <td>${pedResta(p) ? `<button class="btn small" onclick="abrirPagoPedido(${p.id})">Abonar</button> ` : ''}<button class="btn small secondary" onclick="abrirEditarPedido(${p.id})">Editar</button> <button class="btn small secondary" onclick="transferirAInventario(${p.id})">Transferir a inventario</button> <button class="btn small danger" onclick="borrarPedido(${p.id})">✕</button></td>
+          <td class="acc-col"><div class="acc">${pedResta(p) ? `<button class="btn small" onclick="abrirPagoPedido(${p.id})">Abonar</button>` : ''}<button class="btn small secondary" title="Editar" onclick="abrirEditarPedido(${p.id})">✎</button><button class="btn small secondary" title="Transferir a inventario bajo pedido" onclick="transferirAInventario(${p.id})">📦</button><button class="btn small danger" title="Eliminar" onclick="borrarPedido(${p.id})">✕</button></div></td>
         </tr>`).join('')}</tbody></table></div>` : '<div class="empty">No hay pedidos con ese filtro.</div>'}
     </div>`;
 

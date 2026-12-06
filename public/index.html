@@ -172,6 +172,11 @@
   tbody td { padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   tbody tr:hover { background: var(--bg-panel-2); }
   .table-scroll { overflow-x: auto; }
+  /* Columna de botones siempre visible a la derecha, aunque la tabla sea ancha */
+  .acc-col { position: sticky; right: 0; background: var(--bg-panel); padding-left: 8px; box-shadow: -8px 0 8px -8px rgba(0,0,0,.15); }
+  tbody tr:hover td.acc-col { background: var(--bg-panel-2); }
+  .tabla-ped thead th, .tabla-ped tbody td { padding-left: 5px; padding-right: 5px; }
+  .acc { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; white-space: nowrap; }
 
   .badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 700; }
   .badge.disponible { background: rgba(79,176,165,.15); color: var(--teal); }
