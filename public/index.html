@@ -3,7 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Control de Inventario</title>
+<title>Yebron Style</title>
+<link rel="icon" href="logo.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -61,6 +62,12 @@
     color: var(--amber);
   }
   header.top .sub { color: var(--text-faint); font-size: 12px; }
+  header.top .marca { display: flex; align-items: center; gap: 14px; }
+  .logo { height: 56px; width: auto; border-radius: 10px; display: block; background: #000; }
+  .logo-login { margin: 0 auto 14px; height: 64px; }
+  .modal.ancho { max-width: 760px; }
+  .recibo-prev { width: 100%; border: 1px solid var(--line); border-radius: 8px; display: block; }
+  .recibo-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 12px; }
 
   nav.tabs {
     display: flex; gap: 6px; margin-bottom: 20px;
@@ -220,7 +227,7 @@
 <body>
 <div class="wrap login" id="loginView" style="display:none">
   <div class="panel">
-    <h1>CONTROL DE ZAPATOS</h1>
+    <img class="logo logo-login" src="logo.png" alt="Yebron Style">
     <div class="muted">Entrá con tu usuario para ver el inventario.</div>
     <form id="formLogin">
       <div><label for="loginUsuario">Usuario</label><input id="loginUsuario" name="usuario" autocomplete="username" required></div>
@@ -233,8 +240,8 @@
 
 <div class="wrap" id="appView" style="display:none">
   <header class="top">
-    <div>
-      <h1>CONTROL DE ZAPATOS</h1>
+    <div class="marca">
+      <img class="logo" src="logo.png" alt="Yebron Style">
       <div class="sub">Inventario · Ventas · Clientes</div>
     </div>
     <div class="acciones">

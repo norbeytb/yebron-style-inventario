@@ -149,6 +149,7 @@ function renderPedidos() {
         <div><label>Modelo / referencia</label><input type="text" name="referencia" placeholder="Nike Zoom rosados"></div>
         <div><label>Talla</label><select name="talla">${opcionesTalla('')}</select></div>
         <div><label>Unidades</label><select name="unidades">${opcionesUnidades(1)}</select></div>
+        <div><label>Precio de lista (opcional)</label><input type="number" name="precioLista" min="0" placeholder="Si hubo descuento"></div>
         <div><label>Precio de venta</label><input type="number" name="venta" min="0"></div>
         <div><label>Costo (bodega)</label><input type="number" name="costo" min="0"></div>
         <div><label>Envío</label><input type="number" name="envio" min="0"></div>
@@ -166,9 +167,9 @@ function renderPedidos() {
         <tbody>${lista.map(p => `<tr>
           <td><input type="checkbox" class="pfSel" data-id="${p.id}" ${pedSel.has(p.id) ? 'checked' : ''}></td>
           <td>${fmtDate(p.fecha)}</td><td>${esc(p.cliente)}</td><td>${esc(p.referencia) || '—'}<div class="muted" style="font-size:11.5px">${esc(p.talla) || '—'}${p.unidades > 1 ? ` · ${p.unidades} unid.` : ''}</div></td>
-          <td>${esc(p.bodega) || '—'}</td><td>${money(p.venta)}</td><td>${money(p.costo)}</td><td>${money(p.envio)}</td><td>${money(pedGanancia(p))}</td>
+          <td>${esc(p.bodega) || '—'}</td><td>${money(p.venta)}${p.precioLista > p.venta ? `<div class="muted" style="font-size:11.5px"><s>${money(p.precioLista)}</s></div>` : ''}</td><td>${money(p.costo)}</td><td>${money(p.envio)}</td><td>${money(pedGanancia(p))}</td>
           <td>${pedResta(p) > 0 ? `<span class="badge pendiente">${money(pedResta(p))}</span>` : `<span class="badge disponible">Pagado</span>`}</td>
-          <td class="acc-col"><div class="acc">${pedResta(p) ? `<button class="btn small" onclick="abrirPagoPedido(${p.id})">Abonar</button>` : ''}<button class="btn small secondary" title="Editar" onclick="abrirEditarPedido(${p.id})">✎</button><button class="btn small secondary" title="Transferir a inventario bajo pedido" onclick="transferirAInventario(${p.id})">📦</button><button class="btn small danger" title="Eliminar" onclick="borrarPedido(${p.id})">✕</button></div></td>
+          <td class="acc-col"><div class="acc">${pedResta(p) ? `<button class="btn small" onclick="abrirPagoPedido(${p.id})">Abonar</button>` : ''}<button class="btn small secondary" title="Recibo" onclick="abrirRecibo([${p.id}])">🧾</button><button class="btn small secondary" title="Editar" onclick="abrirEditarPedido(${p.id})">✎</button><button class="btn small secondary" title="Transferir a inventario bajo pedido" onclick="transferirAInventario(${p.id})">📦</button><button class="btn small danger" title="Eliminar" onclick="borrarPedido(${p.id})">✕</button></div></td>
         </tr>`).join('')}</tbody></table></div>` : '<div class="empty">No hay pedidos con ese filtro.</div>'}
     </div>`;
 
@@ -181,7 +182,7 @@ function renderPedidos() {
     await guardar(() => Api.crearPedido({
       fecha: f.fecha.value, cliente: f.cliente.value.trim(), bodegaId: nueva ? undefined : Number(f.bodega.value) || undefined,
       bodegaNueva: nueva ? f.bodegaNueva.value.trim() : undefined, referencia: f.referencia.value.trim(), talla: f.talla.value.trim(),
-      unidades: Number(f.unidades.value) || 1, venta: Number(f.venta.value) || 0, costo: Number(f.costo.value) || 0,
+      unidades: Number(f.unidades.value) || 1, venta: Number(f.venta.value) || 0, precioLista: Number(f.precioLista.value) || null, costo: Number(f.costo.value) || 0,
       envio: Number(f.envio.value) || 0, abono: Number(f.abono.value) || 0,
     }), 'Pedido agregado');
   });
@@ -360,6 +361,7 @@ function abrirEditarPedido(id) {
         <div class="modal-row"><label>Talla</label><select name="talla">${opcionesTalla(p.talla)}</select></div>
         <div class="modal-row"><label>Unidades</label><select name="unidades">${opcionesUnidades(p.unidades)}</select></div>
         <div class="modal-row"><label>Precio de venta</label><input type="number" name="venta" min="0" value="${num(p.venta)}"></div>
+        <div class="modal-row"><label>Precio de lista (antes del descuento; vacío si no hubo)</label><input type="number" name="precioLista" min="0" value="${num(p.precioLista)}"></div>
         <div class="modal-row"><label>Costo (bodega)</label><input type="number" name="costo" min="0" value="${num(p.costo)}"></div>
         <div class="modal-row"><label>Envío (puedes dejarlo vacío hasta que llegue)</label><input type="number" name="envio" min="0" value="${num(p.envio)}"></div>
         <div class="modal-row"><label>Resta (lo que todavía debe)</label><input type="number" name="resta" min="0" value="${pedResta(p)}">
@@ -374,7 +376,7 @@ function abrirEditarPedido(id) {
     if (nueva && !f.bodegaNueva.value.trim()) return showToast('Escribí el nombre de la nueva bodega.');
     const datos = {
       fecha: f.fecha.value, cliente: f.cliente.value.trim(), referencia: f.referencia.value.trim(), talla: f.talla.value.trim(),
-      unidades: Number(f.unidades.value) || 1, venta: Number(f.venta.value) || 0, costo: Number(f.costo.value) || 0, envio: Number(f.envio.value) || 0,
+      unidades: Number(f.unidades.value) || 1, venta: Number(f.venta.value) || 0, precioLista: Number(f.precioLista.value) || null, costo: Number(f.costo.value) || 0, envio: Number(f.envio.value) || 0,
     };
     if (nueva) datos.bodegaNueva = f.bodegaNueva.value.trim(); else datos.bodegaId = Number(f.bodega.value) || null;
     // Solo se manda la resta si la cambiaste: así, si solo editas la venta,
@@ -428,6 +430,7 @@ function barraMasiva() {
   if (!ids.length) return '';
   return `<div class="panel" style="margin:10px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     <strong>${ids.length} seleccionado${ids.length === 1 ? '' : 's'}</strong>
+    <button class="btn small" onclick="abrirRecibo()">🧾 Recibo</button>
     <button class="btn small" onclick="abrirEdicionMasiva()">Editar envío / costo / bodega</button>
     <button class="btn small secondary" onclick="pedSel.clear();renderPedidos()">Quitar selección</button></div>`;
 }
@@ -464,4 +467,138 @@ function abrirEdicionMasiva() {
       if (await guardar(() => Api.editarPedidosMasivo(datos), 'Pedidos actualizados')) { pedSel.clear(); renderPedidos(); }
     });
   });
+}
+
+// ---------- Recibo de pago ----------
+// Se dibuja en un canvas (sin librerías) y se descarga o comparte como imagen.
+// Usa el precio de lista de cada pedido para mostrar "antes / descuento / final".
+let _logoRecibo = null;
+function cargarLogoRecibo() {
+  if (_logoRecibo) return Promise.resolve(_logoRecibo);
+  return new Promise((ok) => { const i = new Image(); i.onload = () => ok(_logoRecibo = i); i.onerror = () => ok(null); i.src = 'logo.png'; });
+}
+
+function fechaLarga(iso) {
+  return new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function dibujarRecibo({ logo, cliente, fecha, items, abono, nota }) {
+  const W = 640, PAD = 40, ESC = 2, FILA = 52;
+  const antes = items.reduce((s, i) => s + i.antes, 0), total = items.reduce((s, i) => s + i.final, 0);
+  const desc = antes - total, saldo = total - abono;
+  const pares = items.reduce((s, i) => s + i.unidades, 0);
+  const lineasNota = nota ? nota.split('\n').slice(0, 4) : [];
+  const H = 132 + 100 + 44 + items.length * FILA + 24 + (desc > 0 ? 3 : 2) * 28 + 40 + 70 + 22 + lineasNota.length * 20 + 50;
+  const c = document.createElement('canvas'); c.width = W * ESC; c.height = H * ESC;
+  const g = c.getContext('2d'); g.scale(ESC, ESC);
+  const F = (peso, px) => `${peso} ${px}px Inter, "Segoe UI", Arial, sans-serif`;
+  const t = (txt, x, y, { f = F(400, 14), col = '#1d1b17', al = 'left' } = {}) => { g.font = f; g.fillStyle = col; g.textAlign = al; g.fillText(txt, x, y); };
+  const cortar = (txt, max, f) => { g.font = f; if (g.measureText(txt).width <= max) return txt; while (txt.length > 1 && g.measureText(txt + '…').width > max) txt = txt.slice(0, -1); return txt + '…'; };
+  const linea = (y, col = '#eee9de', x1 = PAD, x2 = W - PAD) => { g.strokeStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke(); };
+
+  g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+  // Encabezado negro con el logo
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, 128);
+  g.fillStyle = '#e8a33d'; g.fillRect(0, 128, W, 4);
+  if (logo) { const hl = 92, wl = hl * logo.width / logo.height; g.drawImage(logo, 32, 18, wl, hl); }
+  else t('YEBRON STYLE', 32, 70, { f: F(800, 28), col: '#e8a33d' });
+  t('Recibo de pago', W - 32, 62, { f: F(700, 17), col: '#fff', al: 'right' });
+  t(fechaLarga(fecha), W - 32, 84, { f: F(400, 12.5), col: '#cbb98a', al: 'right' });
+
+  // Cliente
+  let y = 132 + 38;
+  t('CLIENTE', PAD, y, { f: F(500, 11.5), col: '#7a746a' });
+  t(cortar(cliente || '—', W - 2 * PAD, F(700, 17)), PAD, y + 24, { f: F(700, 17) });
+  t(`${pares} par${pares === 1 ? '' : 'es'}`, PAD, y + 44, { f: F(400, 13), col: '#7a746a' });
+
+  // Tabla
+  y += 76;
+  const xAntes = W - PAD - 190, xDesc = W - PAD - 100, xFin = W - PAD;
+  const hd = { f: F(700, 11), col: '#7a746a' };
+  t('PRODUCTO', PAD, y, hd); t('ANTES', xAntes, y, { ...hd, al: 'right' }); t('DESCUENTO', xDesc, y, { ...hd, al: 'right' }); t('PRECIO FINAL', xFin, y, { ...hd, al: 'right' });
+  linea(y + 10, '#ddd6c8'); y += 10;
+  for (const i of items) {
+    const d = i.antes - i.final;
+    t(cortar(i.nombre, 240, F(700, 14.5)), PAD, y + 24, { f: F(700, 14.5) });
+    t(i.sub, PAD, y + 41, { f: F(400, 12), col: '#8a847a' });
+    if (d > 0) {
+      t(money(i.antes), xAntes, y + 24, { col: '#a39d92', al: 'right' });
+      const w = g.measureText(money(i.antes)).width; g.strokeStyle = '#a39d92'; g.beginPath(); g.moveTo(xAntes - w, y + 19); g.lineTo(xAntes, y + 19); g.stroke();
+      t('−' + money(d), xDesc, y + 24, { f: F(600, 14), col: '#2f8f6b', al: 'right' });
+    } else { t(money(i.antes), xAntes, y + 24, { al: 'right' }); t('—', xDesc, y + 24, { col: '#2f8f6b', al: 'right' }); }
+    t(money(i.final), xFin, y + 24, { f: F(700, 14.5), al: 'right' });
+    y += FILA; linea(y);
+  }
+
+  // Totales
+  y += 28; const xl = W - PAD - 300;
+  const fila = (a, b, o = {}) => { t(a, xl, y, { f: o.f || F(400, 14), col: o.col }); t(b, xFin, y, { f: o.fb || o.f || F(400, 14), col: o.col, al: 'right' }); y += 28; };
+  if (desc > 0) { fila('Subtotal antes de descuentos', money(antes)); fila('Descuentos aplicados', '−' + money(desc), { col: '#2f8f6b', f: F(600, 14) }); }
+  fila('Total a pagar', money(total), { f: F(700, 14.5) });
+  linea(y - 14, '#ddd6c8', xl, xFin); y += 4;
+  fila('Abono recibido', money(abono), { f: F(400, 14), fb: F(700, 14.5) });
+
+  // Saldo
+  y += 6;
+  const pagado = saldo <= 0;
+  g.fillStyle = pagado ? '#e6f4ee' : '#fdf3e1'; g.strokeStyle = pagado ? '#a9d9c4' : '#f0d49c';
+  g.beginPath(); g.roundRect(PAD, y, W - 2 * PAD, 48, 10); g.fill(); g.stroke();
+  t(pagado ? '¡Pagado completo!' : 'Saldo pendiente', PAD + 16, y + 30, { f: F(700, 16), col: pagado ? '#2f8f6b' : '#1d1b17' });
+  if (!pagado) t(money(saldo), W - PAD - 16, y + 30, { f: F(700, 16), al: 'right' });
+  y += 48 + 22;
+
+  // Nota y pie
+  for (const l of lineasNota) { t(l, W / 2, y, { f: F(400, 13), col: '#5b564d', al: 'center' }); y += 20; }
+  y += 14; g.setLineDash([4, 4]); linea(y, '#d8d1c3'); g.setLineDash([]);
+  t('¡Gracias por tu compra! 🙌', W / 2, y + 30, { f: F(400, 13), col: '#7a746a', al: 'center' });
+  return c;
+}
+
+async function abrirRecibo(idsPedidos) {
+  const ids = idsPedidos || [...pedSel];
+  const lista = ids.map(id => pedidos.find(p => p.id === id)).filter(Boolean);
+  if (!lista.length) return showToast('Marca al menos un pedido para hacer el recibo.');
+  const logo = await cargarLogoRecibo();
+  if (document.fonts && document.fonts.load) { try { await document.fonts.load('700 14px Inter'); await document.fonts.load('400 14px Inter'); } catch (e) {} }
+  const items = lista.map(p => ({
+    nombre: (p.referencia || 'Pedido') + (p.unidades > 1 ? ` ×${p.unidades}` : ''),
+    sub: p.talla || '',
+    antes: Math.max(p.precioLista || 0, p.venta), final: p.venta, unidades: p.unidades,
+  }));
+  const clientes = [...new Set(lista.map(p => p.cliente))];
+  const abonoInicial = lista.reduce((s, p) => s + (pedActivo(p) ? p.pagado : 0), 0);
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay"><div class="modal ancho">
+      <h3>Recibo de pago</h3>
+      <div class="recibo-campos">
+        <div><label>Cliente</label><input type="text" id="rcCliente" value="${esc(clientes.join(' / '))}"></div>
+        <div><label>Fecha del recibo</label><input type="date" id="rcFecha" value="${todayISO()}"></div>
+        <div><label>Abono recibido</label><input type="number" id="rcAbono" min="0" value="${abonoInicial}"></div>
+      </div>
+      <div class="modal-row"><label>Mensaje al pie (opcional)</label><input type="text" id="rcNota" placeholder="Ej: WhatsApp 300 000 0000 · @yebronstyle"></div>
+      <img class="recibo-prev" id="rcPrev" alt="Vista previa del recibo">
+      <div class="modal-actions">
+        <button type="button" class="btn secondary" onclick="closeModal()">Cerrar</button>
+        <button type="button" class="btn secondary" id="rcCompartir" style="display:none">Compartir</button>
+        <button type="button" class="btn" id="rcDescargar">Descargar imagen</button>
+      </div></div></div>`;
+  const val = (id) => document.getElementById(id).value;
+  const hacer = () => dibujarRecibo({ logo, cliente: val('rcCliente').trim(), fecha: val('rcFecha') || todayISO(), items,
+    abono: Number(val('rcAbono')) || 0, nota: val('rcNota').trim() });
+  const pintar = () => { document.getElementById('rcPrev').src = hacer().toDataURL('image/png'); };
+  ['rcCliente', 'rcFecha', 'rcAbono', 'rcNota'].forEach(id => document.getElementById(id).addEventListener('input', pintar));
+  pintar();
+  const nombre = () => 'recibo-' + (val('rcCliente').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cliente') + '.png';
+  const aBlob = () => new Promise(ok => hacer().toBlob(ok, 'image/png'));
+  document.getElementById('rcDescargar').onclick = async () => {
+    const url = URL.createObjectURL(await aBlob()); const a = document.createElement('a'); a.href = url; a.download = nombre(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  // En el celular: mandar la imagen directo por WhatsApp u otra app.
+  try {
+    const prueba = new File([new Blob()], 'x.png', { type: 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [prueba] })) {
+      const b = document.getElementById('rcCompartir'); b.style.display = '';
+      b.onclick = async () => { try { await navigator.share({ files: [new File([await aBlob()], nombre(), { type: 'image/png' })] }); } catch (e) {} };
+    }
+  } catch (e) {}
 }

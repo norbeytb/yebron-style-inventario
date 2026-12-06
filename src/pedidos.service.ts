@@ -18,13 +18,13 @@ export interface Bodega { id: number; nombre: string; frecuente: boolean; activa
 export interface Pedido {
   id: number; fecha: string; cliente: string; bodegaId: number | null; bodega: string | null;
   referencia: string; talla: string; unidades: number; venta: number; costo: number; envio: number;
-  estado: string; nota: string | null; pagado: number;
+  estado: string; nota: string | null; pagado: number; precioLista: number | null;
 }
 export interface PedidoPago { id: number; pedidoId: number; monto: number; fecha: string; nota: string | null }
 
 export interface CrearPedidoDto {
   fecha?: string; cliente: string; bodegaId?: number; bodegaNueva?: string; referencia?: string; talla?: string;
-  unidades?: number; venta?: number; costo?: number; envio?: number; estado?: string; nota?: string; abono?: number;
+  unidades?: number; venta?: number; precioLista?: number | string | null; costo?: number; envio?: number; estado?: string; nota?: string; abono?: number;
   // Solo al editar: lo que todavía debe el cliente (ajusta los abonos).
   resta?: number | string;
 }
@@ -45,7 +45,15 @@ export class PedidosService {
       id: f.id, fecha: formatearFecha(f.fecha) as string, cliente: f.cliente, bodegaId: f.bodega_id, bodega: f.bodega,
       referencia: f.referencia || '', talla: f.talla || '', unidades: f.unidades, venta: Number(f.venta),
       costo: Number(f.costo), envio: Number(f.envio), estado: f.estado, nota: f.nota, pagado: Number(f.pagado) || 0,
+      precioLista: f.precio_lista === null || f.precio_lista === undefined ? null : Number(f.precio_lista),
     };
+  }
+
+  // Precio de lista opcional: vacío o 0 = sin precio de lista.
+  private precioLista(v: any): number | null {
+    if (v === undefined || v === null || String(v) === '') return null;
+    const n = numeroNoNegativo(v, 'El precio de lista');
+    return n > 0 ? n : null;
   }
 
   async listarBodegas(): Promise<Bodega[]> {
@@ -85,10 +93,10 @@ export class PedidosService {
 
     const id = await this.db.transaccion(async (client) => {
       const r = await client.query(
-        `INSERT INTO pedidos (fecha, cliente, bodega_id, referencia, talla, unidades, venta, costo, envio, estado, nota)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
+        `INSERT INTO pedidos (fecha, cliente, bodega_id, referencia, talla, unidades, venta, costo, envio, estado, nota, precio_lista)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
         [fecha, cliente, bodegaId, texto(dto.referencia), texto(dto.talla), unidades, venta,
-         numeroNoNegativo(dto.costo, 'El costo'), numeroNoNegativo(dto.envio, 'El envío'), estado, texto(dto.nota)],
+         numeroNoNegativo(dto.costo, 'El costo'), numeroNoNegativo(dto.envio, 'El envío'), estado, texto(dto.nota), this.precioLista(dto.precioLista)],
       );
       if (abono > 0) await client.query(`INSERT INTO pedido_pagos (pedido_id, monto, fecha) VALUES ($1,$2,$3)`, [r.rows[0].id, abono, fecha]);
       return r.rows[0].id as number;
@@ -127,6 +135,7 @@ export class PedidosService {
       poner('unidades', u);
     }
     if (dto.venta !== undefined) poner('venta', numeroNoNegativo(dto.venta, 'La venta'));
+    if (dto.precioLista !== undefined) poner('precio_lista', this.precioLista(dto.precioLista));
     if (dto.costo !== undefined) poner('costo', numeroNoNegativo(dto.costo, 'El costo'));
     if (dto.envio !== undefined) poner('envio', numeroNoNegativo(dto.envio, 'El envío'));
     if (dto.nota !== undefined) poner('nota', texto(dto.nota));

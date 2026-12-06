@@ -109,6 +109,8 @@ export async function aplicarEsquema(client: PoolClient): Promise<void> {
       creado_en TIMESTAMPTZ NOT NULL DEFAULT now()
     )
   `);
+  // Precio normal del par antes de un descuento (opcional); sirve para el recibo.
+  await client.query(`ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS precio_lista NUMERIC`);
   await client.query(`CREATE INDEX IF NOT EXISTS pedidos_cliente_idx ON pedidos (lower(cliente))`);
   await client.query(`
     CREATE TABLE IF NOT EXISTS pedido_pagos (
