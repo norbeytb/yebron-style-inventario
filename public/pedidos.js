@@ -158,19 +158,7 @@ function renderPedidos() {
     </div>
     <div class="panel">
       <h2>Pedidos (${lista.length})</h2>
-      <div class="grid-form">
-        <div><select id="pfBodega"><option value="">Todas las bodegas</option>${bodegas.map(b => `<option value="${b.id}" ${pedFiltro.bodega===String(b.id)?'selected':''}>${esc(b.nombre)}</option>`).join('')}</select></div>
-        <div><input type="text" id="pfTexto" placeholder="Buscar cliente o modelo" value="${esc(pedFiltro.texto)}"></div>
-        <div><label>Fecha desde</label><input type="date" id="pfDesdeT" value="${pedFiltro.desde}"></div>
-        <div><label>Fecha hasta</label><input type="date" id="pfHastaT" value="${pedFiltro.hasta}"></div>
-        <div><label>Resta</label><select id="pfResta">
-          <option value="" ${pedFiltro.resta===''?'selected':''}>Todos</option>
-          <option value="debe" ${pedFiltro.resta==='debe'?'selected':''}>Solo los que deben (resta &gt; 0)</option>
-          <option value="pagado" ${pedFiltro.resta==='pagado'?'selected':''}>Solo pagados</option></select></div>
-        <div><label>Envío</label><select id="pfEnvio">
-          <option value="" ${pedFiltro.envio===''?'selected':''}>Todos</option>
-          <option value="cero" ${pedFiltro.envio==='cero'?'selected':''}>Solo envío en $0</option></select></div>
-      </div>
+      ${barraFiltros()}
       ${barraMasiva()}
       ${lista.length ? `<div class="table-scroll"><table>
         <thead><tr><th><input type="checkbox" id="pfSelTodos" title="Seleccionar todos los que se ven" ${lista.length && lista.every(p => pedSel.has(p.id)) ? 'checked' : ''}></th><th>Fecha</th><th>Cliente</th><th>Modelo</th><th>Talla</th><th>Bodega</th><th>Unid.</th><th>Venta</th><th>Costo</th><th>Envío</th><th>Ganancia</th><th>Resta</th><th></th></tr></thead>
@@ -204,8 +192,6 @@ function renderPedidos() {
   if (todos) todos.onchange = () => { lista.forEach(p => todos.checked ? pedSel.add(p.id) : pedSel.delete(p.id)); re(); };
   document.getElementById('pfDesdeT').onchange = (e) => { pedFiltro.desde = e.target.value; re(); };
   document.getElementById('pfHastaT').onchange = (e) => { pedFiltro.hasta = e.target.value; re(); };
-  document.getElementById('pfResta').onchange = (e) => { pedFiltro.resta = e.target.value; re(); };
-  document.getElementById('pfEnvio').onchange = (e) => { pedFiltro.envio = e.target.value; re(); };
   document.getElementById('pfBodega').onchange = (e) => { pedFiltro.bodega = e.target.value; re(); };
   // Filtra mientras se escribe (con una pausa corta) y devuelve el cursor al
   // cuadro, porque al redibujar la pestaña el cuadro se vuelve a crear.
@@ -222,17 +208,70 @@ function renderPedidos() {
 
 function borrarPedido(id) { showConfirm('¿Eliminar este pedido y sus abonos?', () => guardar(() => Api.eliminarPedido(id), 'Pedido eliminado')); }
 
-function rangoPedidos(tipo) {
+function rangoDe(tipo) {
   const hoy = todayISO(), a = Number(hoy.slice(0, 4)), m = Number(hoy.slice(5, 7));
   const dos = (n) => String(n).padStart(2, '0');
   const ultimo = (anio, mes) => new Date(anio, mes, 0).getDate();
-  if (tipo === 'mes') { pedFiltro.desde = `${a}-${dos(m)}-01`; pedFiltro.hasta = `${a}-${dos(m)}-${dos(ultimo(a, m))}`; }
-  else if (tipo === 'mespasado') {
+  if (tipo === 'mes') return [`${a}-${dos(m)}-01`, `${a}-${dos(m)}-${dos(ultimo(a, m))}`];
+  if (tipo === 'mespasado') {
     const pm = m === 1 ? 12 : m - 1, pa = m === 1 ? a - 1 : a;
-    pedFiltro.desde = `${pa}-${dos(pm)}-01`; pedFiltro.hasta = `${pa}-${dos(pm)}-${dos(ultimo(pa, pm))}`;
+    return [`${pa}-${dos(pm)}-01`, `${pa}-${dos(pm)}-${dos(ultimo(pa, pm))}`];
   }
-  else if (tipo === 'anio') { pedFiltro.desde = `${a}-01-01`; pedFiltro.hasta = `${a}-12-31`; }
-  else { pedFiltro.desde = ''; pedFiltro.hasta = ''; }
+  if (tipo === 'anio') return [`${a}-01-01`, `${a}-12-31`];
+  return ['', ''];
+}
+
+function rangoPedidos(tipo) {
+  [pedFiltro.desde, pedFiltro.hasta] = rangoDe(tipo);
+  renderPedidos();
+}
+
+// ---------- Barra de filtros compacta ----------
+// Una fila (búsqueda, bodega, fechas), chips de un clic y, solo si hay algo
+// filtrado, etiquetas con ✕ para quitar cada filtro.
+function chipsActivos() {
+  const t = [];
+  if (pedFiltro.texto) t.push(['texto', `“${pedFiltro.texto}”`]);
+  if (pedFiltro.bodega) t.push(['bodega', 'Bodega: ' + esc((bodegas.find(b => String(b.id) === pedFiltro.bodega) || {}).nombre || '')]);
+  if (pedFiltro.resta === 'debe') t.push(['resta', 'Con deuda']);
+  if (pedFiltro.resta === 'pagado') t.push(['resta', 'Pagados']);
+  if (pedFiltro.envio === 'cero') t.push(['envio', 'Envío $0']);
+  if (pedFiltro.desde || pedFiltro.hasta)
+    t.push(['fechas', `${pedFiltro.desde ? fmtDate(pedFiltro.desde) : 'inicio'} → ${pedFiltro.hasta ? fmtDate(pedFiltro.hasta) : 'hoy'}`]);
+  return t;
+}
+
+function barraFiltros() {
+  const chip = (activo, onclick, texto) => `<button type="button" class="chip ${activo ? 'on' : ''}" onclick="${onclick}">${texto}</button>`;
+  const enRango = (t) => { const [d, h] = rangoDe(t); return pedFiltro.desde === d && pedFiltro.hasta === h; };
+  const act = chipsActivos();
+  return `<div class="fbar">
+      <input type="text" id="pfTexto" class="f-buscar" placeholder="🔍 Buscar cliente o modelo" value="${esc(pedFiltro.texto)}">
+      <select id="pfBodega" class="f-chico"><option value="">Todas las bodegas</option>${bodegas.map(b => `<option value="${b.id}" ${pedFiltro.bodega === String(b.id) ? 'selected' : ''}>${esc(b.nombre)}</option>`).join('')}</select>
+      <div class="f-fechas"><input type="date" id="pfDesdeT" value="${pedFiltro.desde}" title="Desde"><span>→</span><input type="date" id="pfHastaT" value="${pedFiltro.hasta}" title="Hasta"></div>
+    </div>
+    <div class="fchips">
+      ${chip(pedFiltro.resta === 'debe', "togglePedFiltro('resta','debe')", 'Con deuda')}
+      ${chip(pedFiltro.resta === 'pagado', "togglePedFiltro('resta','pagado')", 'Pagados')}
+      ${chip(pedFiltro.envio === 'cero', "togglePedFiltro('envio','cero')", 'Envío $0')}
+      <span class="fsep"></span>
+      ${chip(enRango('mes'), "rangoPedidos('mes')", 'Este mes')}
+      ${chip(enRango('mespasado'), "rangoPedidos('mespasado')", 'Mes pasado')}
+      ${chip(enRango('anio'), "rangoPedidos('anio')", 'Este año')}
+    </div>
+    ${act.length ? `<div class="fchips fact">${act.map(([k, t]) => `<span class="etiqueta">${t} <button type="button" title="Quitar" onclick="quitarPedFiltro('${k}')">✕</button></span>`).join('')}
+      <button type="button" class="chip" onclick="quitarPedFiltro('todo')">Limpiar todo</button></div>` : ''}`;
+}
+
+function togglePedFiltro(campo, valor) {
+  pedFiltro[campo] = pedFiltro[campo] === valor ? '' : valor;
+  renderPedidos();
+}
+
+function quitarPedFiltro(k) {
+  if (k === 'todo') Object.assign(pedFiltro, { bodega: '', texto: '', desde: '', hasta: '', resta: '', envio: '' });
+  else if (k === 'fechas') { pedFiltro.desde = ''; pedFiltro.hasta = ''; }
+  else pedFiltro[k] = '';
   renderPedidos();
 }
 

@@ -102,6 +102,25 @@
     nav.tabs .grupo.cerrado .grupo-items { display: none; }
   }
 
+
+  /* Barra de filtros compacta (Bajo pedido → Ventas) */
+  .fbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .fbar input, .fbar select { margin: 0; }
+  .fbar .f-buscar { flex: 1 1 220px; min-width: 0; }
+  .fbar .f-chico { flex: 0 1 190px; min-width: 0; }
+  .fbar .f-fechas { display: flex; gap: 6px; align-items: center; flex: 0 1 auto; color: var(--text-faint); }
+  .fbar .f-fechas input { width: 150px; }
+  .fchips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+  .fchips .fsep { width: 1px; height: 18px; background: var(--line); margin: 0 4px; }
+  .chip { background: transparent; border: 1px solid var(--line); color: var(--text-dim); border-radius: 999px;
+    padding: 4px 12px; font: 600 12.5px var(--font-body); cursor: pointer; }
+  .chip:hover { color: var(--text); border-color: var(--text-faint); }
+  .chip.on { background: var(--amber); border-color: var(--amber); color: #1c1300; }
+  .fact .etiqueta { display: inline-flex; gap: 6px; align-items: center; background: var(--bg-panel); border: 1px solid var(--amber-dim);
+    border-radius: 999px; padding: 3px 4px 3px 11px; font-size: 12.5px; color: var(--text); }
+  .fact .etiqueta button { border: none; background: transparent; color: var(--text-faint); cursor: pointer; border-radius: 50%; width: 20px; height: 20px; }
+  .fact .etiqueta button:hover { background: var(--line); color: var(--text); }
+
   .panel {
     background: var(--bg-panel);
     border: 1px solid var(--line);
