@@ -214,6 +214,43 @@ export class PedidosService {
     return { ok: true };
   }
 
+  // Abono general: un solo monto que se reparte entre varios pedidos, del más barato
+  // al más caro (por precio final). Cada pedido recibe como máximo lo que le falta;
+  // lo que sobra pasa al siguiente. Si el monto es mayor que toda la deuda, solo se
+  // reparte lo que falta y se informa el sobrante. Todo en una transacción.
+  async abonoGeneral(b: { ids: number[]; monto: any; fecha?: string; nota?: string }): Promise<{ repartido: number; sobrante: number; detalle: { pedidoId: number; monto: number }[] }> {
+    const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+    if (!ids.length) throw new BadRequestException('No elegiste ningún pedido.');
+    if (ids.length > 500) throw new BadRequestException('Son demasiados pedidos a la vez.');
+    const monto = numeroNoNegativo(b.monto, 'El abono');
+    if (monto <= 0) throw new BadRequestException('El abono tiene que ser mayor a cero.');
+    const fecha = fechaOpcional(b.fecha, 'La fecha del abono') || hoyColombia();
+    return this.db.transaccion(async (client) => {
+      const r = await client.query(
+        `SELECT p.id, p.venta, p.estado,
+                COALESCE((SELECT SUM(monto) FROM pedido_pagos WHERE pedido_id = p.id), 0) AS pagado
+         FROM pedidos p WHERE p.id = ANY($1::int[]) FOR UPDATE OF p`, [ids]);
+      if (r.rowCount !== ids.length) throw new NotFoundException('Alguno de los pedidos ya no existe.');
+      const pendientes = r.rows
+        .filter((f) => f.estado !== 'cancelado' && f.estado !== 'sobrante')
+        .map((f) => ({ id: f.id as number, venta: Number(f.venta), falta: Number(f.venta) - Number(f.pagado) }))
+        .filter((f) => f.falta > 0)
+        .sort((x, y) => x.venta - y.venta || x.id - y.id);
+      if (!pendientes.length) throw new ConflictException('Esos pedidos ya están pagados completos.');
+      let queda = monto;
+      const detalle: { pedidoId: number; monto: number }[] = [];
+      for (const p of pendientes) {
+        if (queda <= 0) break;
+        const parte = Math.min(queda, p.falta);
+        await client.query(`INSERT INTO pedido_pagos (pedido_id, monto, fecha, nota) VALUES ($1,$2,$3,$4)`,
+          [p.id, parte, fecha, texto(b.nota) || 'Abono general']);
+        detalle.push({ pedidoId: p.id, monto: parte });
+        queda -= parte;
+      }
+      return { repartido: monto - queda, sobrante: queda, detalle };
+    });
+  }
+
   async listarPagos(): Promise<PedidoPago[]> {
     const r = await this.db.pool().query(`SELECT * FROM pedido_pagos ORDER BY fecha DESC, id DESC`);
     return r.rows.map((f) => ({ id: f.id, pedidoId: f.pedido_id, monto: Number(f.monto), fecha: formatearFecha(f.fecha) as string, nota: f.nota }));

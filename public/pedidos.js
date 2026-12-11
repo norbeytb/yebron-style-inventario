@@ -499,13 +499,14 @@ function fechaLarga(iso) {
   return new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function dibujarRecibo({ logo, cliente, fecha, items, abono, nota }) {
+function dibujarRecibo({ logo, cliente, fecha, items, abonos, nota }) {
   const W = 640, PAD = 40, ESC = 2, FILA = 52;
   const antes = items.reduce((s, i) => s + i.antes, 0), total = items.reduce((s, i) => s + i.final, 0);
-  const desc = antes - total, saldo = total - abono;
+  const abono = abonos.reduce((s, a) => s + a.monto, 0);
+  const desc = antes - total, saldo = Math.max(total - abono, 0);
   const pares = items.reduce((s, i) => s + i.unidades, 0);
   const lineasNota = nota ? nota.split('\n').slice(0, 4) : [];
-  const H = 132 + 100 + 44 + items.length * FILA + 24 + (desc > 0 ? 3 : 2) * 28 + 40 + 70 + 22 + lineasNota.length * 20 + 50;
+  const H = 132 + 100 + 44 + items.length * FILA + 24 + ((desc > 0 ? 2 : 0) + 1 + (abonos.length ? abonos.length : 0) + 1) * 28 + 52 + 70 + 22 + lineasNota.length * 20 + 50;
   const c = document.createElement('canvas'); c.width = W * ESC; c.height = H * ESC;
   const g = c.getContext('2d'); g.scale(ESC, ESC);
   const F = (peso, px) => `${peso} ${px}px Inter, "Segoe UI", Arial, sans-serif`;
@@ -557,7 +558,9 @@ function dibujarRecibo({ logo, cliente, fecha, items, abono, nota }) {
   if (desc > 0) { fila('Subtotal antes de descuentos', money(antes)); fila('Descuentos aplicados', '−' + money(desc), { col: '#2f8f6b', f: F(600, 14) }); }
   fila('Total a pagar', money(total), { f: F(700, 14.5) });
   linea(y - 14, '#ddd6c8', xl, xFin); y += 4;
-  fila('Abono recibido', money(abono), { f: F(400, 14), fb: F(700, 14.5) });
+  t('ABONOS RECIBIDOS', xl, y, { f: F(700, 11), col: '#7a746a' }); y += 24;
+  for (const a of abonos) fila(`Abono · ${fmtDate(a.fecha)}`, money(a.monto), { f: F(400, 13.5), fb: F(600, 13.5) });
+  fila('Total abonos', money(abono), { f: F(700, 14.5) });
 
   // Saldo
   y += 6;
@@ -581,21 +584,32 @@ async function abrirRecibo(idsPedidos) {
   if (!lista.length) return showToast('Marca al menos un pedido para hacer el recibo.');
   const logo = await cargarLogoRecibo();
   if (document.fonts && document.fonts.load) { try { await document.fonts.load('700 14px Inter'); await document.fonts.load('400 14px Inter'); } catch (e) {} }
-  const items = lista.map(p => ({
-    nombre: (p.referencia || 'Pedido') + (p.unidades > 1 ? ` ×${p.unidades}` : ''),
-    sub: p.talla || '',
-    antes: Math.max(p.precioLista || 0, p.venta), final: p.venta, unidades: p.unidades,
-    pagado: pedActivo(p) ? p.pagado : 0, resta: pedResta(p),
-  }));
+  // Todo se lee de lo guardado (pedidos y abonos), así el recibo siempre coincide con la app.
+  const armar = () => {
+    const vivos = ids.map(id => pedidos.find(p => p.id === id)).filter(Boolean);
+    const items = vivos.map(p => ({
+      nombre: (p.referencia || 'Pedido') + (p.unidades > 1 ? ` ×${p.unidades}` : ''),
+      sub: p.talla || '',
+      antes: Math.max(p.precioLista || 0, p.venta), final: p.venta, unidades: p.unidades,
+      pagado: pedActivo(p) ? p.pagado : 0, resta: pedResta(p),
+    }));
+    const porFecha = {};
+    for (const a of pedPagos) { const q = vivos.find(p => p.id === a.pedidoId); if (q && pedActivo(q)) porFecha[a.fecha] = (porFecha[a.fecha] || 0) + a.monto; }
+    const abonos = Object.keys(porFecha).sort().map(f => ({ fecha: f, monto: porFecha[f] }));
+    return { items, abonos, vivos };
+  };
   const clientes = [...new Set(lista.map(p => p.cliente))];
-  const abonoInicial = lista.reduce((s, p) => s + (pedActivo(p) ? p.pagado : 0), 0);
   document.getElementById('modalRoot').innerHTML = `
     <div class="modal-overlay"><div class="modal ancho">
       <h3>Recibo de pago</h3>
       <div class="recibo-campos">
         <div><label>Cliente</label><input type="text" id="rcCliente" value="${esc(clientes.join(' / '))}"></div>
         <div><label>Fecha del recibo</label><input type="date" id="rcFecha" value="${todayISO()}"></div>
-        <div><label>Abono recibido</label><input type="number" id="rcAbono" min="0" value="${abonoInicial}"></div>
+      </div>
+      <div class="recibo-campos" style="align-items:end">
+        <div><label>Abono nuevo (se reparte del par más barato al más caro)</label><input type="number" id="rcAbonoMonto" min="1" placeholder="Ej: 200000"></div>
+        <div><label>Fecha del abono</label><input type="date" id="rcAbonoFecha" value="${todayISO()}"></div>
+        <div><button type="button" class="btn" id="rcAbonar">Registrar abono</button></div>
       </div>
       <div class="modal-row"><label>Mensaje al pie (opcional)</label><input type="text" id="rcNota" placeholder="Ej: WhatsApp 300 000 0000 · @yebronstyle"></div>
       <img class="recibo-prev" id="rcPrev" alt="Vista previa del recibo">
@@ -605,11 +619,21 @@ async function abrirRecibo(idsPedidos) {
         <button type="button" class="btn" id="rcDescargar">Descargar imagen</button>
       </div></div></div>`;
   const val = (id) => document.getElementById(id).value;
-  const hacer = () => dibujarRecibo({ logo, cliente: val('rcCliente').trim(), fecha: val('rcFecha') || todayISO(), items,
-    abono: Number(val('rcAbono')) || 0, nota: val('rcNota').trim() });
+  const hacer = () => { const d = armar(); return dibujarRecibo({ logo, cliente: val('rcCliente').trim(), fecha: val('rcFecha') || todayISO(), items: d.items, abonos: d.abonos, nota: val('rcNota').trim() }); };
   const pintar = () => { document.getElementById('rcPrev').src = hacer().toDataURL('image/png'); };
-  ['rcCliente', 'rcFecha', 'rcAbono', 'rcNota'].forEach(id => document.getElementById(id).addEventListener('input', pintar));
+  ['rcCliente', 'rcFecha', 'rcNota'].forEach(id => document.getElementById(id).addEventListener('input', pintar));
   pintar();
+  document.getElementById('rcAbonar').onclick = async () => {
+    const monto = Number(val('rcAbonoMonto'));
+    if (!(monto > 0)) return showToast('Escribe el valor del abono.');
+    try {
+      const r = await Api.abonoGeneral({ ids, monto, fecha: val('rcAbonoFecha') || todayISO() });
+      await cargarDatos();
+      document.getElementById('rcAbonoMonto').value = '';
+      pintar();
+      showToast(r.sobrante > 0 ? `Se repartieron ${money(r.repartido)}; sobraron ${money(r.sobrante)} que no se registraron (ya no debían más).` : `Abono de ${money(r.repartido)} repartido en ${r.detalle.length} par${r.detalle.length === 1 ? '' : 'es'}.`);
+    } catch (err) { showToast(err.message); }
+  };
   const nombre = () => 'recibo-' + (val('rcCliente').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cliente') + '.png';
   const aBlob = () => new Promise(ok => hacer().toBlob(ok, 'image/png'));
   document.getElementById('rcDescargar').onclick = async () => {

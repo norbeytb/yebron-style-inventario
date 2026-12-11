@@ -16,6 +16,9 @@ export class PedidosController {
 
   @Get('pedidos') listar(): Promise<Pedido[]> { return this.s.listar(); }
   @Post('pedidos') crear(@Body() dto: CrearPedidoDto): Promise<Pedido> { return this.s.crear(dto || ({} as CrearPedidoDto)); }
+  @Post('pedidos-abono-general') abonoGeneral(@Body() b: { ids: number[]; monto: number; fecha?: string; nota?: string }): Promise<{ repartido: number; sobrante: number; detalle: { pedidoId: number; monto: number }[] }> {
+    return this.s.abonoGeneral(b || ({} as any));
+  }
   @Patch('pedidos-masivo') editarMasivo(@Body() b: { ids: number[]; envio?: number; costo?: number; bodegaId?: number; bodegaNueva?: string }): Promise<{ actualizados: number }> {
     return this.s.editarMasivo(b || ({} as any));
   }
