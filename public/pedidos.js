@@ -538,6 +538,10 @@ function dibujarRecibo({ logo, cliente, fecha, items, abono, nota }) {
     const d = i.antes - i.final;
     t(cortar(i.nombre, 240, F(700, 14.5)), PAD, y + 24, { f: F(700, 14.5) });
     t(i.sub, PAD, y + 41, { f: F(400, 12), col: '#8a847a' });
+    // Estado de cada par: si ya está pago sale "Pagado"; si tiene abono, cuánto resta.
+    const wSub = i.sub ? (g.font = F(400, 12), g.measureText(i.sub + '   ').width) : 0;
+    if (i.final > 0 && i.resta === 0) t('✔ Pagado', PAD + wSub, y + 41, { f: F(700, 12), col: '#2f8f6b' });
+    else if (i.pagado > 0) t(`Abonó ${money(i.pagado)} · Resta ${money(i.resta)}`, PAD + wSub, y + 41, { f: F(600, 12), col: '#c9801a' });
     if (d > 0) {
       t(money(i.antes), xAntes, y + 24, { col: '#a39d92', al: 'right' });
       const w = g.measureText(money(i.antes)).width; g.strokeStyle = '#a39d92'; g.beginPath(); g.moveTo(xAntes - w, y + 19); g.lineTo(xAntes, y + 19); g.stroke();
@@ -581,6 +585,7 @@ async function abrirRecibo(idsPedidos) {
     nombre: (p.referencia || 'Pedido') + (p.unidades > 1 ? ` ×${p.unidades}` : ''),
     sub: p.talla || '',
     antes: Math.max(p.precioLista || 0, p.venta), final: p.venta, unidades: p.unidades,
+    pagado: pedActivo(p) ? p.pagado : 0, resta: pedResta(p),
   }));
   const clientes = [...new Set(lista.map(p => p.cliente))];
   const abonoInicial = lista.reduce((s, p) => s + (pedActivo(p) ? p.pagado : 0), 0);
