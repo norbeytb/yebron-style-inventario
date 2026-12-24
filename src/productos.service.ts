@@ -294,6 +294,43 @@ export class ProductosService {
     });
   }
 
+  // Abono general: un solo monto que se reparte entre varias ventas, de la más barata
+  // a la más cara. Cada venta recibe como máximo lo que le falta; lo que sobra pasa a la
+  // siguiente. Si el monto supera toda la deuda, solo se reparte lo que falta y se informa
+  // el sobrante. Todo en una transacción.
+  async abonoGeneral(b: { ids: number[]; monto: any; fecha?: string; nota?: string }): Promise<{ repartido: number; sobrante: number; detalle: { productoId: number; monto: number }[] }> {
+    const ids = Array.isArray(b.ids) ? [...new Set(b.ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))] : [];
+    if (!ids.length) throw new BadRequestException('No elegiste ninguna venta.');
+    if (ids.length > 500) throw new BadRequestException('Son demasiadas ventas a la vez.');
+    const monto = numeroNoNegativo(b.monto, 'El abono');
+    if (monto <= 0) throw new BadRequestException('El abono tiene que ser mayor a cero.');
+    const fecha = fechaOpcional(b.fecha, 'La fecha del abono') || hoyColombia();
+    return this.db.transaccion(async (client) => {
+      const r = await client.query(
+        `SELECT p.id, p.estado, p.valor_venta,
+                COALESCE((SELECT SUM(monto) FROM abonos WHERE producto_id = p.id), 0) AS pagado
+         FROM productos p WHERE p.id = ANY($1::int[]) FOR UPDATE OF p`, [ids]);
+      if (r.rowCount !== ids.length) throw new NotFoundException('Alguna de las ventas ya no existe.');
+      const pendientes = r.rows
+        .filter((f) => f.estado === 'vendido')
+        .map((f) => ({ id: f.id as number, venta: Number(f.valor_venta) || 0, falta: (Number(f.valor_venta) || 0) - Number(f.pagado) }))
+        .filter((f) => f.falta > 0)
+        .sort((x, y) => x.venta - y.venta || x.id - y.id);
+      if (!pendientes.length) throw new BadRequestException('Esas ventas ya están pagadas completas.');
+      let queda = monto;
+      const detalle: { productoId: number; monto: number }[] = [];
+      for (const p of pendientes) {
+        if (queda <= 0) break;
+        const parte = Math.min(queda, p.falta);
+        await client.query(`INSERT INTO abonos (producto_id, monto, fecha, nota, tipo) VALUES ($1, $2, $3, $4, 'abono')`,
+          [p.id, parte, fecha, texto(b.nota) || 'Abono general']);
+        detalle.push({ productoId: p.id, monto: parte });
+        queda -= parte;
+      }
+      return { repartido: monto - queda, sobrante: queda, detalle };
+    });
+  }
+
   async eliminarAbono(id: number): Promise<{ ok: true }> {
     const resultado = await this.db.pool().query(`DELETE FROM abonos WHERE id = $1`, [id]);
     if (resultado.rowCount === 0) {

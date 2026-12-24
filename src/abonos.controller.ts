@@ -17,6 +17,12 @@ export class AbonosController {
     return this.productosService.listarAbonos();
   }
 
+  // Un solo abono repartido entre varias ventas, de la más barata a la más cara.
+  @Post('general')
+  general(@Body() b: { ids: number[]; monto: number; fecha?: string; nota?: string }): Promise<{ repartido: number; sobrante: number; detalle: { productoId: number; monto: number }[] }> {
+    return this.productosService.abonoGeneral(b || ({} as any));
+  }
+
   @Post()
   crear(@Body() dto: CrearAbonoDto): Promise<Abono> {
     return this.productosService.crearAbono(dto || ({} as CrearAbonoDto));

@@ -581,6 +581,7 @@ function deleteUnit(id) {
 
 // ---------- RENDER: VENTAS ----------
 let ventasSearch = '';
+const ventasSel = new Set();   // ids de ventas marcadas para el recibo
 let ventasSort = { field: 'fechaVenta', dir: 'desc' };
 
 function ventaVal(u, field) {
@@ -615,6 +616,11 @@ function renderVentas() {
     vendidos = vendidos.filter(u => (u.cliente || '').toLowerCase().includes(q));
   }
 
+  const selActivas = [...ventasSel].filter(id => units.some(u => u.id === id && u.estado === 'vendido'));
+  const barraSel = selActivas.length ? `<div class="panel" style="margin:0 0 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+      <strong>${selActivas.length} seleccionada${selActivas.length === 1 ? '' : 's'}</strong>
+      <button class="btn small" onclick="abrirReciboVentas()">🧾 Recibo</button>
+      <button class="btn small secondary" onclick="ventasSel.clear();renderVentas()">Quitar selección</button></div>` : '';
   el.innerHTML = `
     <div class="panel">
       <h2>Ventas registradas (${vendidos.length})</h2>
@@ -630,15 +636,17 @@ function renderVentas() {
           ${['fechaVenta:desc','fechaVenta:asc','cliente:asc','venta:desc','resta:desc','ganancia:desc'].includes(sortKey) ? '' : '<option value="'+sortKey+'" selected>Orden personalizado</option>'}
         </select>
       </div>
+      ${barraSel}
       ${vendidos.length ? `
       <div class="table-scroll">
       <table>
-        <thead><tr>${th('fechaVenta','Fecha')}${th('talla','Talla')}${th('cliente','Cliente')}${th('venta','Venta')}${th('abono','Abono')}${th('resta','Resta')}${th('ganancia','Ganancia')}<th></th></tr></thead>
+        <thead><tr><th><input type="checkbox" id="vSelTodos" title="Seleccionar todas las que se ven" ${vendidos.length && vendidos.every(u => ventasSel.has(u.id)) ? 'checked' : ''}></th>${th('fechaVenta','Fecha')}${th('talla','Talla')}${th('cliente','Cliente')}${th('venta','Venta')}${th('abono','Abono')}${th('resta','Resta')}${th('ganancia','Ganancia')}<th></th></tr></thead>
         <tbody>
           ${vendidos.map(u => {
             const c = computed(u);
             return `
             <tr>
+              <td><input type="checkbox" class="vSel" data-id="${u.id}" ${ventasSel.has(u.id) ? 'checked' : ''}></td>
               <td>${fmtDate(u.fechaVenta)}</td>
               <td>${esc(u.talla)}</td>
               <td>${esc(u.cliente) || '—'}</td>
@@ -650,6 +658,7 @@ function renderVentas() {
               <td style="color:var(--teal)">${money(c.ganancia)}</td>
               <td style="white-space:nowrap">
                 ${c.resta > 0 ? `<button class="btn small" onclick="openAbonoModal('${u.id}')">Abonar</button>` : ''}
+                <button class="btn small secondary" title="Recibo (de las marcadas, si esta fila está marcada)" onclick="abrirReciboVentas(${ventasSel.has(u.id) && ventasSel.size > 1 ? '' : `['${u.id}']`})">🧾</button>
                 <button class="btn small secondary" onclick="revertirVenta('${u.id}')">Revertir</button>
               </td>
             </tr>
@@ -660,6 +669,10 @@ function renderVentas() {
       ` : `<div class="empty">${ventasSearch.trim() ? 'No hay ventas de ese cliente.' : 'No hay ventas registradas todavía. Ve a Inventario y marca una unidad como vendida.'}</div>`}
     </div>
   `;
+
+  document.querySelectorAll('.vSel').forEach(c => c.onchange = () => { c.checked ? ventasSel.add(c.dataset.id) : ventasSel.delete(c.dataset.id); renderVentas(); });
+  const vTodos = document.getElementById('vSelTodos');
+  if (vTodos) vTodos.onchange = () => { vendidos.forEach(u => vTodos.checked ? ventasSel.add(u.id) : ventasSel.delete(u.id)); renderVentas(); };
 
   const ordenSel = document.getElementById('ordenVentas');
   if (ordenSel) {

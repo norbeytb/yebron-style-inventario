@@ -582,8 +582,6 @@ async function abrirRecibo(idsPedidos) {
   const ids = idsPedidos || [...pedSel];
   const lista = ids.map(id => pedidos.find(p => p.id === id)).filter(Boolean);
   if (!lista.length) return showToast('Marca al menos un pedido para hacer el recibo.');
-  const logo = await cargarLogoRecibo();
-  if (document.fonts && document.fonts.load) { try { await document.fonts.load('700 14px Inter'); await document.fonts.load('400 14px Inter'); } catch (e) {} }
   // Todo se lee de lo guardado (pedidos y abonos), así el recibo siempre coincide con la app.
   const armar = () => {
     const vivos = ids.map(id => pedidos.find(p => p.id === id)).filter(Boolean);
@@ -596,14 +594,41 @@ async function abrirRecibo(idsPedidos) {
     const porFecha = {};
     for (const a of pedPagos) { const q = vivos.find(p => p.id === a.pedidoId); if (q && pedActivo(q)) porFecha[a.fecha] = (porFecha[a.fecha] || 0) + a.monto; }
     const abonos = Object.keys(porFecha).sort().map(f => ({ fecha: f, monto: porFecha[f] }));
-    return { items, abonos, vivos };
+    return { items, abonos };
   };
-  const clientes = [...new Set(lista.map(p => p.cliente))];
+  return abrirReciboGenerico({ cliente: [...new Set(lista.map(p => p.cliente))].join(' / '), armar,
+    abonar: (monto, fecha) => Api.abonoGeneral({ ids, monto, fecha }) });
+}
+
+// Recibo de Inventario propio → Ventas (usa las ventas y abonos de esa pestaña).
+async function abrirReciboVentas(idsVentas) {
+  const ids = (idsVentas || [...ventasSel]).map(String);
+  const lista = ids.map(id => units.find(u => u.id === id)).filter(u => u && u.estado === 'vendido');
+  if (!lista.length) return showToast('Marca al menos una venta para hacer el recibo.');
+  const armar = () => {
+    const vivos = ids.map(id => units.find(u => u.id === id)).filter(u => u && u.estado === 'vendido');
+    const items = vivos.map(u => ({
+      nombre: u.modelo || 'Zapatos', sub: u.talla || '', antes: u.venta, final: u.venta, unidades: 1,
+      pagado: u.abono, resta: computed(u).resta,
+    }));
+    const porFecha = {};
+    for (const a of abonos) if (vivos.some(u => u.id === a.unitId)) porFecha[a.fecha] = (porFecha[a.fecha] || 0) + a.monto;
+    return { items, abonos: Object.keys(porFecha).sort().map(f => ({ fecha: f, monto: porFecha[f] })) };
+  };
+  return abrirReciboGenerico({ cliente: [...new Set(lista.map(u => u.cliente).filter(Boolean))].join(' / '), armar,
+    abonar: (monto, fecha) => Api.abonoGeneralVentas({ ids: ids.map(Number), monto, fecha }) });
+}
+
+// Ventana del recibo (la comparten Bajo pedido e Inventario propio).
+// armar() devuelve { items, abonos } leyendo lo guardado; abonar(monto, fecha) registra el abono general.
+async function abrirReciboGenerico({ cliente, armar, abonar }) {
+  const logo = await cargarLogoRecibo();
+  if (document.fonts && document.fonts.load) { try { await document.fonts.load('700 14px Inter'); await document.fonts.load('400 14px Inter'); } catch (e) {} }
   document.getElementById('modalRoot').innerHTML = `
     <div class="modal-overlay"><div class="modal ancho">
       <h3>Recibo de pago</h3>
       <div class="recibo-campos">
-        <div><label>Cliente</label><input type="text" id="rcCliente" value="${esc(clientes.join(' / '))}"></div>
+        <div><label>Cliente</label><input type="text" id="rcCliente" value="${esc(cliente)}"></div>
         <div><label>Fecha del recibo</label><input type="date" id="rcFecha" value="${todayISO()}"></div>
       </div>
       <div class="recibo-campos" style="align-items:end">
@@ -627,11 +652,11 @@ async function abrirRecibo(idsPedidos) {
     const monto = Number(val('rcAbonoMonto'));
     if (!(monto > 0)) return showToast('Escribe el valor del abono.');
     try {
-      const r = await Api.abonoGeneral({ ids, monto, fecha: val('rcAbonoFecha') || todayISO() });
+      const r = await abonar(monto, val('rcAbonoFecha') || todayISO());
       await cargarDatos();
       document.getElementById('rcAbonoMonto').value = '';
       pintar();
-      showToast(r.sobrante > 0 ? `Se repartieron ${money(r.repartido)}; sobraron ${money(r.sobrante)} que no se registraron (ya no debían más).` : `Abono de ${money(r.repartido)} repartido en ${r.detalle.length} par${r.detalle.length === 1 ? '' : 'es'}.`);
+      showToast(r.sobrante > 0 ? `Se repartieron ${money(r.repartido)}; sobraron ${money(r.sobrante)} que no se registraron (ya no debían más).` : `Abono de ${money(r.repartido)} repartido en ${r.detalle.length} ${r.detalle.length === 1 ? 'par' : 'pares'}.`);
     } catch (err) { showToast(err.message); }
   };
   const nombre = () => 'recibo-' + (val('rcCliente').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'cliente') + '.png';
