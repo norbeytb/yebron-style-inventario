@@ -495,11 +495,18 @@ function cargarLogoRecibo() {
   return new Promise((ok) => { const i = new Image(); i.onload = () => ok(_logoRecibo = i); i.onerror = () => ok(null); i.src = 'logo.png'; });
 }
 
+// "Venta del 03/12/2026", o el rango si los pares se vendieron en días distintos.
+function etiquetaFechaVenta(fechas) {
+  const f = [...new Set(fechas.filter(Boolean))].sort();
+  if (!f.length) return '';
+  return f.length === 1 ? `Venta del ${fmtDate(f[0])}` : `Ventas del ${fmtDate(f[0])} al ${fmtDate(f[f.length - 1])}`;
+}
+
 function fechaLarga(iso) {
   return new Date(iso + 'T12:00:00').toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function dibujarRecibo({ logo, cliente, fecha, items, abonos, nota }) {
+function dibujarRecibo({ logo, cliente, fechaTxt, items, abonos, nota }) {
   const W = 640, PAD = 40, ESC = 2, FILA = 52;
   const antes = items.reduce((s, i) => s + i.antes, 0), total = items.reduce((s, i) => s + i.final, 0);
   const abono = abonos.reduce((s, a) => s + a.monto, 0);
@@ -521,7 +528,7 @@ function dibujarRecibo({ logo, cliente, fecha, items, abonos, nota }) {
   if (logo) { const hl = 92, wl = hl * logo.width / logo.height; g.drawImage(logo, 32, 18, wl, hl); }
   else t('YEBRON STYLE', 32, 70, { f: F(800, 28), col: '#e8a33d' });
   t('Recibo de pago', W - 32, 62, { f: F(700, 17), col: '#fff', al: 'right' });
-  t(fechaLarga(fecha), W - 32, 84, { f: F(400, 12.5), col: '#cbb98a', al: 'right' });
+  t(fechaTxt, W - 32, 84, { f: F(400, 12.5), col: '#cbb98a', al: 'right' });
 
   // Cliente
   let y = 132 + 38;
@@ -594,7 +601,7 @@ async function abrirRecibo(idsPedidos) {
     const porFecha = {};
     for (const a of pedPagos) { const q = vivos.find(p => p.id === a.pedidoId); if (q && pedActivo(q)) porFecha[a.fecha] = (porFecha[a.fecha] || 0) + a.monto; }
     const abonos = Object.keys(porFecha).sort().map(f => ({ fecha: f, monto: porFecha[f] }));
-    return { items, abonos };
+    return { items, abonos, fechaTxt: etiquetaFechaVenta(vivos.map(p => p.fecha)) };
   };
   return abrirReciboGenerico({ cliente: [...new Set(lista.map(p => p.cliente))].join(' / '), armar,
     abonar: (monto, fecha) => Api.abonoGeneral({ ids, monto, fecha }) });
@@ -613,7 +620,7 @@ async function abrirReciboVentas(idsVentas) {
     }));
     const porFecha = {};
     for (const a of abonos) if (vivos.some(u => u.id === a.unitId)) porFecha[a.fecha] = (porFecha[a.fecha] || 0) + a.monto;
-    return { items, abonos: Object.keys(porFecha).sort().map(f => ({ fecha: f, monto: porFecha[f] })) };
+    return { items, abonos: Object.keys(porFecha).sort().map(f => ({ fecha: f, monto: porFecha[f] })), fechaTxt: etiquetaFechaVenta(vivos.map(u => u.fechaVenta)) };
   };
   return abrirReciboGenerico({ cliente: [...new Set(lista.map(u => u.cliente).filter(Boolean))].join(' / '), armar,
     abonar: (monto, fecha) => Api.abonoGeneralVentas({ ids: ids.map(Number), monto, fecha }) });
@@ -629,7 +636,7 @@ async function abrirReciboGenerico({ cliente, armar, abonar }) {
       <h3>Recibo de pago</h3>
       <div class="recibo-campos">
         <div><label>Cliente</label><input type="text" id="rcCliente" value="${esc(cliente)}"></div>
-        <div><label>Fecha del recibo</label><input type="date" id="rcFecha" value="${todayISO()}"></div>
+        <div><label>Fecha de la venta (la del sistema)</label><input type="text" id="rcFecha" value="${esc(armar().fechaTxt)}"></div>
       </div>
       <div class="recibo-campos" style="align-items:end">
         <div><label>Abono nuevo (se reparte del par más barato al más caro)</label><input type="number" id="rcAbonoMonto" min="1" placeholder="Ej: 200000"></div>
@@ -644,7 +651,7 @@ async function abrirReciboGenerico({ cliente, armar, abonar }) {
         <button type="button" class="btn" id="rcDescargar">Descargar imagen</button>
       </div></div></div>`;
   const val = (id) => document.getElementById(id).value;
-  const hacer = () => { const d = armar(); return dibujarRecibo({ logo, cliente: val('rcCliente').trim(), fecha: val('rcFecha') || todayISO(), items: d.items, abonos: d.abonos, nota: val('rcNota').trim() }); };
+  const hacer = () => { const d = armar(); return dibujarRecibo({ logo, cliente: val('rcCliente').trim(), fechaTxt: val('rcFecha').trim(), items: d.items, abonos: d.abonos, nota: val('rcNota').trim() }); };
   const pintar = () => { document.getElementById('rcPrev').src = hacer().toDataURL('image/png'); };
   ['rcCliente', 'rcFecha', 'rcNota'].forEach(id => document.getElementById(id).addEventListener('input', pintar));
   pintar();
