@@ -12,6 +12,33 @@ const CATEGORIA_GASTO_PEDIDOS = 'Bajo pedido';
 async function cargarPedidosDatos() {
   const d = await Api.cargarPedidos();
   pedidos = d.pedidos; bodegas = d.bodegas; pedPagos = d.pagos;
+  try { telClientes = {}; (await Api.telefonosClientes()).forEach(t => { telClientes[t.cliente.trim().toLowerCase()] = t.telefono; }); } catch (e) {}
+}
+
+// Teléfonos (WhatsApp) por cliente: nombre en minúscula → teléfono.
+let telClientes = {};
+const telDe = (cliente) => telClientes[String(cliente || '').trim().toLowerCase()] || '';
+// Número listo para wa.me: solo dígitos; si son 10 y empiezan por 3 (celular colombiano) se le antepone 57.
+function telWa(t) {
+  const d = String(t || '').replace(/\D/g, '');
+  return d.length === 10 && d[0] === '3' ? '57' + d : d;
+}
+async function guardarTelCliente(cliente, tel) {
+  const c = String(cliente || '').trim();
+  if (!c || c.includes(' / ')) return;           // varios clientes juntos: no se guarda
+  await Api.guardarTelefono(c, tel);
+  if (tel.trim()) telClientes[c.toLowerCase()] = tel.trim(); else delete telClientes[c.toLowerCase()];
+}
+function editarTelefonoCliente(cliente) {
+  document.getElementById('modalRoot').innerHTML = `
+    <div class="modal-overlay"><div class="modal">
+      <h3>WhatsApp de ${esc(cliente)}</h3>
+      <div class="modal-row"><label>Teléfono (con o sin 57)</label><input type="tel" id="telEd" value="${esc(telDe(cliente))}" placeholder="Ej: 3001234567"></div>
+      <div class="modal-actions"><button type="button" class="btn secondary" onclick="closeModal()">Cancelar</button><button type="button" class="btn" id="telOk">Guardar</button></div>
+    </div></div>`;
+  document.getElementById('telOk').onclick = async () => {
+    try { await guardarTelCliente(cliente, document.getElementById('telEd').value); closeModal(); renderAll(); showToast('Teléfono guardado.'); } catch (e) { showToast(e.message); }
+  };
 }
 
 // Cancelado y "sobrante" (par que no le quedó al cliente) no cuentan como venta.
@@ -643,6 +670,10 @@ async function abrirReciboGenerico({ cliente, armar, abonar }) {
         <div><label>Fecha del abono</label><input type="date" id="rcAbonoFecha" value="${todayISO()}"></div>
         <div><button type="button" class="btn" id="rcAbonar">Registrar abono</button></div>
       </div>
+      <div class="recibo-campos" style="align-items:end">
+        <div><label>WhatsApp del cliente</label><input type="tel" id="rcTel" value="${esc(telDe(cliente))}" placeholder="Ej: 3001234567"></div>
+        <div><button type="button" class="btn" id="rcWsp" style="background:#25d366;border-color:#25d366;color:#fff">💬 Cobrar por WhatsApp</button></div>
+      </div>
       <div class="modal-row"><label>Mensaje al pie (opcional)</label><input type="text" id="rcNota" placeholder="Ej: WhatsApp 300 000 0000 · @yebronstyle"></div>
       <img class="recibo-prev" id="rcPrev" alt="Vista previa del recibo">
       <div class="modal-actions">
@@ -670,6 +701,31 @@ async function abrirReciboGenerico({ cliente, armar, abonar }) {
   const aBlob = () => new Promise(ok => hacer().toBlob(ok, 'image/png'));
   document.getElementById('rcDescargar').onclick = async () => {
     const url = URL.createObjectURL(await aBlob()); const a = document.createElement('a'); a.href = url; a.download = nombre(); a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  // Cobro por WhatsApp (desde tu WhatsApp personal). WhatsApp no deja adjuntar una imagen por enlace:
+  //  · celular: abre "Compartir" con el recibo y el mensaje ya escritos → eliges el chat del cliente.
+  //  · computador: abre el chat del cliente con el mensaje y deja el recibo copiado → pegas con Ctrl+V.
+  document.getElementById('rcWsp').onclick = async () => {
+    const tel = val('rcTel').trim(), num = telWa(tel), quien = val('rcCliente').trim();
+    if (num.replace(/\D/g, '').length < 10) return showToast('Escribe el WhatsApp del cliente.');
+    const d = armar(), saldo = d.items.reduce((s, i) => s + (i.resta || 0), 0);
+    const primero = (quien.split(/[ /]/)[0] || '').trim();
+    const msg = saldo > 0
+      ? `Hola ${primero} 👋, te saluda Yebron Style. Te recuerdo que tienes un saldo pendiente de ${money(saldo)}. Te comparto tu recibo con el detalle. ¡Quedo atento a tu pago, gracias! 🙌`
+      : `Hola ${primero} 👋, te saluda Yebron Style. Te comparto tu recibo: tu compra está pagada completa. ¡Gracias por tu compra! 🙌`;
+    guardarTelCliente(quien, tel).catch(() => {});
+    const archivo = async () => new File([await aBlob()], nombre(), { type: 'image/png' });
+    try {
+      const f = await archivo();
+      if (navigator.canShare && navigator.canShare({ files: [f] })) {
+        await navigator.share({ files: [f], text: msg });
+        return showToast('Elige el chat de ' + (primero || 'tu cliente') + ' (' + tel + ').');
+      }
+    } catch (e) { if (e && e.name === 'AbortError') return; }
+    const ventana = window.open('https://wa.me/' + num + '?text=' + encodeURIComponent(msg), '_blank');
+    try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': aBlob() })]); showToast('Recibo copiado: en el chat pégalo con Ctrl+V.'); }
+    catch (e) { showToast('No se pudo copiar el recibo: usa "Descargar imagen" y adjúntalo.'); }
+    if (!ventana) showToast('El navegador bloqueó la ventana de WhatsApp: permítela e intenta otra vez.');
   };
   // En el celular: mandar la imagen directo por WhatsApp u otra app.
   try {

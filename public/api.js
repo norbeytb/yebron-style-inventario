@@ -114,6 +114,8 @@ window.Api = (function () {
       method: 'POST',
       body: JSON.stringify({ productoId: Number(unitId), monto, fecha, nota }),
     }),
+    telefonosClientes: () => pedir('/clientes-telefono'),
+    guardarTelefono: (cliente, telefono) => pedir('/clientes-telefono', { method: 'PUT', body: JSON.stringify({ cliente, telefono }) }),
     abonoGeneralVentas: (datos) => pedir('/abonos/general', { method: 'POST', body: JSON.stringify(datos) }),
     eliminarAbono: (id) => pedir('/abonos/' + encodeURIComponent(id), { method: 'DELETE' }),
 

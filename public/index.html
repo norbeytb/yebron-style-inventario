@@ -896,6 +896,7 @@ function renderClientes() {
         <div style="border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:10px; background:var(--bg-panel-2)">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px">
             <strong>${esc(name)}</strong>
+            <span class="muted">${telDe(name) ? '📱 ' + esc(telDe(name)) + ' · ' : ''}<a href="#" style="color:var(--teal)" onclick="editarTelefonoCliente(${JSON.stringify(name).replace(/"/g, '&quot;')});return false">${telDe(name) ? 'Cambiar' : '+ Agregar WhatsApp'}</a> · </span>
             <span class="muted">${byClient[name].compras} compra(s) · ${money(byClient[name].total)}</span>
           </div>
           ${byClient[name].pendiente > 0 ? `<div style="margin-top:6px"><span class="badge pendiente">Debe ${money(byClient[name].pendiente)}</span></div>` : ''}
